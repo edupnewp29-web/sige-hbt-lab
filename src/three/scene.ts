@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { geFraction, junctions } from '../physics/material';
-import type { DeviceParams } from '../physics/params';
+import { GE_MAX, type DeviceParams } from '../physics/params';
 import type { PointResult } from '../solver/jobs';
 
 const LEN = 12, HH = 2.2, DD = 2.6; // 顯示尺寸
@@ -32,7 +32,7 @@ class DeviceView {
     const C = dark ? ['#3d6fa8', '#8b5a3c', '#35628f', '#274a70'] : ['#8fb8e6', '#d9b49a', '#a9cbef', '#7da7d6'];
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 4; const cx = cv.getContext('2d')!;
     const geC = new THREE.Color(dark ? '#f05a9b' : '#c81e6e'), t = new THREE.Color();
-    for (let i = 0; i < 1024; i++) { const u = -LEN / 2 + ((i + 0.5) / 1024) * LEN, x = m.inv(u), k = u < m.U[1] ? 0 : u < m.U[2] ? 1 : u < m.U[3] ? 2 : 3; t.set(C[k]).lerp(geC, Math.min(1, geFraction(p, x) / 0.25)); cx.fillStyle = `#${t.getHexString()}`; cx.fillRect(i, 0, 1, 4); }
+    for (let i = 0; i < 1024; i++) { const u = -LEN / 2 + ((i + 0.5) / 1024) * LEN, x = m.inv(u), k = u < m.U[1] ? 0 : u < m.U[2] ? 1 : u < m.U[3] ? 2 : 3; t.set(C[k]).lerp(geC, Math.min(1, geFraction(p, x) / GE_MAX) ** 0.7); cx.fillStyle = `#${t.getHexString()}`; cx.fillRect(i, 0, 1, 4); }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     const box = (h: number, d: number, y: number, z: number, op: number) => {
       const g = new THREE.BoxGeometry(LEN, h, d), uv = g.attributes.uv, pos = g.attributes.position; for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / LEN + 0.5, 0.5);

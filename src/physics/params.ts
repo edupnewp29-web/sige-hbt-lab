@@ -1,7 +1,9 @@
 import { COEF } from './constants';
 
+/** Ge fraction 的介面上限；超過 GE_TRUST 屬外插範圍，介面會標示「只看趨勢」（兩者皆為本專案設定，非物理極限） */
+export const GE_MAX = 0.4, GE_TRUST = 0.25;
 export type GeShape = 'box' | 'triangular' | 'trapezoidal' | 'retrograde' | 'none';
-/** 長度 nm、濃度 cm⁻³、Ge 為 fraction（0–0.25） */
+/** 長度 nm、濃度 cm⁻³、Ge 為 fraction（0–GE_MAX） */
 export interface DeviceParams {
   Ne: number; We: number;
   /** base doping：emitter 側與 collector 側；兩者相等即 uniform，否則 log-linear 漸變 */
