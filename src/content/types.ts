@@ -1,0 +1,11 @@
+import type { ElKey, PosKey } from '../charts/defs';
+import type { Bias, DeviceParams } from '../physics/params';
+/** 教學任務與「我的提問」共用的一鍵設定 */
+export interface Action {
+  label: string; preset?: 'A' | 'B' | 'C'; p?: Partial<DeviceParams>; bias?: Partial<Bias>;
+  /** 對照元件：'si' = 同摻雜 Ge 為 0；物件 = 在 preset 上套用的差異 */
+  ref?: 'si' | { preset?: 'A' | 'B' | 'C'; p: Partial<DeviceParams>; name: string };
+  compare?: boolean; pos?: PosKey; el?: ElKey; zoom?: 'base' | 'all'; out?: 'vbe' | 'ib'; norm?: boolean; look?: string;
+}
+export interface Lesson { title: string; core: string; tex: string[]; plain: string; analogy: string; limit: string; task: string; acts: Action[]; fig?: string }
+export interface QA { id: string; topic: string; q: string; short: string; book: string; tex?: string[]; infer: string; proof?: string; acts: Action[] }

@@ -1,0 +1,73 @@
+import { junctions } from '../physics/material';
+import type { DeviceParams } from '../physics/params';
+import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
+import type { Series, Spec } from './plot';
+
+export const COL = { e: 'var(--s1)', h: 'var(--s2)', c: 'var(--s3)', d: 'var(--s4)', m: 'var(--s5)' };
+export interface PosCtx { dev: PointResult; ref: PointResult | null; refName: string; zoom: 'base' | 'all' }
+export interface ElCtx { g: { dev: SweepRow[]; ref: SweepRow[] }; o: { dev: OutCurve[]; ref: OutCurve[] } | null; p: DeviceParams; showRef: boolean; refName: string; vbe: number; vce: number; vcb: number; ic: number; outMode: 'vbe' | 'ib'; norm: boolean }
+export const POS_CHARTS = [
+  ['band', 'Band diagram'], ['np', 'n／p'], ['ge', 'Ge profile'], ['dop', 'Doping'], ['field', 'E-field'], ['recomb', 'Recombination'], ['charge', 'Δn／Δp（電容）'],
+] as const;
+export const EL_CHARTS = [
+  ['gummel', 'Gummel'], ['output', 'Output'], ['beta', 'β'], ['ft', 'f_T'], ['cap', '電容'], ['tau', 'τ_EC 分解'], ['ibp', 'I_B 組成'],
+] as const;
+export type PosKey = (typeof POS_CHARTS)[number][0]; export type ElKey = (typeof EL_CHARTS)[number][0];
+
+export function regions(p: DeviceParams) { const j = junctions(p); return [{ x0: 0, x1: j.je, label: 'Emitter', tint: 'r-e' }, { x0: j.je, x1: j.jc, label: 'Base', tint: 'r-b' }, { x0: j.jc, x1: j.sub, label: 'Collector', tint: 'r-c' }, { x0: j.sub, x1: j.L, label: 'Sub', tint: 'r-s' }]; }
+export function xRange(p: DeviceParams, zoom: 'base' | 'all'): [number, number] {
+  const j = junctions(p); if (zoom === 'all') return [0, j.L];
+  const m = Math.max(25, p.Wb * 0.7); return [Math.max(0, j.je - m), Math.min(j.L, j.jc + m * 1.6)];
+}
+export function posSpec(k: PosKey, c: PosCtx): Spec {
+  const a = c.dev.profile, r = c.ref?.profile, p = c.dev.params;
+  const mk = (name: string, color: string, f: (q: typeof a) => ArrayLike<number>, X: (q: typeof a) => ArrayLike<number> = (q) => q.x, dash?: string): Series[] => [
+    { name, color, x: X(a), y: f(a), dash }, ...(r ? [{ name: `${name}（${c.refName}）`, color, x: X(r), y: f(r), ref: true, width: 1.5, dash: dash ? '2 5' : undefined }] : [])];
+  const base = { xLabel: '位置 x（nm）', x: xRange(p, c.zoom), regions: regions(p), positional: true, fx: (v: number) => `${v.toFixed(1)} nm` };
+  const scale = (f: (q: typeof a) => Float64Array, s: number) => (q: typeof a) => f(q).map((v) => v * s);
+  switch (k) {
+    case 'band': return { ...base, title: 'Band diagram', yLabel: '能量（eV）', series: [...mk('Ec', COL.e, (q) => q.Ec), ...mk('Ev', COL.h, (q) => q.Ev), ...mk('Efn', COL.c, (q) => q.Efn, undefined, '2 3'), ...mk('Efp', COL.m, (q) => q.Efp, undefined, '2 3')], height: 270 };
+    case 'np': return { ...base, title: 'Electron／hole 濃度', yLabel: '濃度（cm⁻³）', ylog: true, minDecades: 14, series: [...mk('n', COL.e, (q) => q.n), ...mk('p', COL.h, (q) => q.p)], height: 250 };
+    case 'ge': return { ...base, title: 'Ge profile', yLabel: 'Ge（%）', series: mk('Ge', COL.m, scale((q) => q.ge, 100)), height: 200 };
+    case 'dop': return { ...base, title: 'Doping profile（|Nd − Na|）', yLabel: '濃度（cm⁻³）', ylog: true, series: [
+      { name: 'n-type（Nd）', color: COL.e, x: a.x, y: a.dop.map((v) => (v > 0 ? v : NaN)) }, { name: 'p-type（Na）', color: COL.h, x: a.x, y: a.dop.map((v) => (v < 0 ? -v : NaN)) },
+      ...(r ? [{ name: `Nd（${c.refName}）`, color: COL.e, x: r.x, y: r.dop.map((v) => (v > 0 ? v : NaN)), ref: true, width: 1.5 }, { name: `Na（${c.refName}）`, color: COL.h, x: r.x, y: r.dop.map((v) => (v < 0 ? -v : NaN)), ref: true, width: 1.5 }] : [])], height: 220 };
+    case 'field': return { ...base, title: 'Electric field 與 quasi-electric field', yLabel: '電場（kV/cm）', series: [...mk('靜電場 −dψ/dx', COL.e, (q) => q.Ees, (q) => q.xm), ...mk('band grading 造成（只作用於 electron）', COL.m, (q) => q.Eqn, (q) => q.xm)], height: 250,
+      note: '負值代表把 electron 推向 +x（collector）。band edge 含 BGN，junction 處的尖峰來自 BGN 突變。' };
+    case 'recomb': return { ...base, title: 'Recombination rate', yLabel: 'R（cm⁻³s⁻¹）', ylog: true, minDecades: 12, series: [...mk('SRH', COL.c, (q) => q.srh), ...mk('Auger', COL.d, (q) => q.aug)], height: 230, note: '只畫正值；reverse-biased 區為淨 generation（負值）不顯示。' };
+    case 'charge': return { ...base, title: 'ΔV_BE = 1 mV 引起的載子變化', yLabel: '濃度變化（cm⁻³）', series: [...mk('Δn', COL.e, (q) => q.dn), ...mk('Δp', COL.h, (q) => q.dp)], height: 240, note: 'Δn ≈ Δp 重疊處是 diffusion（儲存）電荷；只有單一種載子的峰是 depletion region 邊界移動，也就是 depletion 電荷。' };
+  }
+}
+export function elSpec(k: ElKey, c: ElCtx): Spec {
+  const D = c.g.dev, R = c.showRef ? c.g.ref : [];
+  const vb = (r: SweepRow[]) => r.map((v) => v.vbe), ic = (r: SweepRow[]) => r.map((v) => v.ic * 1e3);
+  const mk = (name: string, color: string, f: (r: SweepRow) => number, X = vb): Series[] => [{ name, color, x: X(D), y: D.map(f) }, ...(R.length ? [{ name: `${name}（${c.refName}）`, color, x: X(R), y: R.map(f), ref: true, width: 1.5 }] : [])];
+  const cb = `V_CB 固定 ${c.vcb.toFixed(2)} V`, icx = { xLabel: 'I_C（mA，1 µm²）', xlog: true, x: [1e-5, 20] as [number, number], marks: [{ x: c.ic * 1e3, label: '目前偏壓' }] };
+  switch (k) {
+    case 'gummel': return { title: `Gummel plot（${cb}）`, xLabel: 'V_BE（V）', yLabel: '電流（A，1 µm²）', ylog: true, series: [...mk('I_C', COL.e, (r) => r.ic), ...mk('I_B', COL.h, (r) => r.ib)], marks: [{ x: c.vbe, label: '目前偏壓' }], height: 260 };
+    case 'beta': return { ...icx, title: `β 對 I_C（${cb}）`, yLabel: 'β = I_C/I_B', ylog: true, series: mk('β', COL.e, (r) => r.beta, ic), height: 240 };
+    case 'ft': return { ...icx, x: [1e-3, 20], title: `1D intrinsic f_T 對 I_C（${cb}）`, yLabel: 'f_T（GHz）', series: mk('f_T', COL.e, (r) => r.fT / 1e9, ic), height: 240, note: 'Quasi-static，不含 parasitic RC、base resistance 與 2D 效應，不能預測實際製程。' };
+    case 'cap': return { ...icx, x: [1e-3, 20], title: `輸入電容 ΔQ/ΔV_BE（${cb}）`, yLabel: '電容（fF，1 µm²）', ylog: true, series: [...mk('Diffusion', COL.e, (r) => r.cdiff * 1e15, ic), ...mk('Depletion', COL.h, (r) => r.cdep * 1e15, ic)], height: 240, note: '依 Cressler 12.3.3 的 regional analysis，用 Δn 與 Δp 是否重疊來分開。' };
+    case 'tau': { const n = ['τ_E', 'τ_EB', 'τ_B', 'τ_BC', 'τ_C'], cs = [COL.c, COL.h, COL.e, COL.m, COL.d];
+      return { ...icx, x: [1e-2, 20], title: 'τ_EC 各區貢獻', yLabel: '時間（ps）', ylog: true, minDecades: 5, series: n.flatMap((s, i) => [{ name: s, color: cs[i], x: ic(D), y: D.map((r) => (r.tau[i] ?? NaN) * 1e12) }, ...(R.length ? [{ name: '', color: cs[i], x: ic(R), y: R.map((r) => (r.tau[i] ?? NaN) * 1e12), ref: true, width: 1.2 }] : [])]), height: 260, note: `τ_EB、τ_BC 是 depletion region 充電時間。${R.length ? `虛線為${c.refName}。` : ''}` }; }
+    case 'ibp': return { title: `I_B 去了哪裡（${cb}）`, xLabel: 'V_BE（V）', yLabel: '電流（A，1 µm²）', ylog: true, minDecades: 9, series: [...mk('注入 emitter', COL.h, (r) => r.ibp[0]), ...mk('base 內復合', COL.e, (r) => r.ibp[1]), ...mk('collector 內復合', COL.c, (r) => r.ibp[2])], marks: [{ x: c.vbe, label: '目前偏壓' }], height: 250 };
+    case 'output': {
+      const nf = (o: OutCurve) => (c.norm ? 1 / (o.pts.find((q) => Math.abs(q.vce - 1) < 0.01)?.ic || NaN) : 1e3);
+      const conv = (l: OutCurve[], ref: boolean): Series[] => l.map((o, i) => ({ name: i === 0 ? (ref ? c.refName : '目前元件') : '', color: ref ? COL.h : COL.e, x: o.pts.map((q) => q.vce), y: o.pts.map((q) => q.ic * nf(o)), ref, width: i === 2 ? 2.4 : 1.4, label: ref || c.norm ? undefined : o.label.replace('I_B ', '') }));
+      return { title: c.outMode === 'vbe' ? 'Output curve（固定 V_BE）' : 'Output curve（固定 I_B）', xLabel: 'V_CE（V）', yLabel: c.norm ? 'I_C／I_C(V_CE = 1 V)' : 'I_C（mA，1 µm²）', series: [...conv(c.o?.dev ?? [], false), ...conv(c.showRef ? c.o?.ref ?? [] : [], true)], marks: [{ x: c.vce, label: '目前 V_CE' }], height: 260, y: c.norm ? [0, 1.4] : undefined };
+    }
+  }
+}
+export function toCsv(point: PointResult | null, g: ElCtx['g'] | null, o: ElCtx['o'], tag: string): string {
+  const L: string[] = [`# SiGe HBT & BJT Interactive Lab, 1D teaching model`, `# device: ${tag}`];
+  if (point) {
+    if (!point.ok) L.push('# WARNING: operating point NOT converged; profile omitted');
+    else {
+      const q = point.profile; L.push(`# params: ${JSON.stringify(point.params)}`, `# bias: VBE=${point.metrics.bias.vbe} V, VCE=${point.metrics.bias.vce} V`, `# IC=${point.metrics.ic} A, IB=${point.metrics.ib} A, beta=${point.metrics.beta}, VA=${point.metrics.va} V, tauB=${point.metrics.tauB} s, fT=${point.metrics.fT} Hz`, '[profile]', 'x_nm,Ge,Nd-Na_cm-3,Ec_eV,Ev_eV,Efn_eV,Efp_eV,n_cm-3,p_cm-3,SRH_cm-3s-1,Auger_cm-3s-1');
+      for (let i = 0; i < q.x.length; i++) L.push([q.x[i], q.ge[i], q.dop[i], q.Ec[i], q.Ev[i], q.Efn[i], q.Efp[i], q.n[i], q.p[i], q.srh[i], q.aug[i]].map((v) => +v.toPrecision(8)).join(','));
+    }
+  }
+  if (g) for (const [n, r] of [['device', g.dev], ['reference', g.ref]] as const) { L.push(`[gummel ${n}]`, 'VBE_V,converged,IC_A,IB_A,beta,fT_Hz,gm_S,Cin_F,Cdiff_F,Cdep_F'); for (const v of r) L.push([v.vbe.toFixed(3), v.ok ? 1 : 0, v.ic, v.ib, v.beta, v.fT, v.gm, v.cin, v.cdiff, v.cdep].join(',')); }
+  if (o) for (const [n, r] of [['device', o.dev], ['reference', o.ref]] as const) { L.push(`[output ${n}]`, 'curve,VCE_V,converged,IC_A'); for (const c of r) for (const v of c.pts) L.push([c.label, v.vce.toFixed(3), v.ok ? 1 : 0, v.ic].join(',')); }
+  return L.join('\n');
+}

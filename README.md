@@ -1,0 +1,154 @@
+# SiGe HBT／Si BJT 立體互動實驗室
+
+在瀏覽器裡即時求解的 1D NPN SiGe HBT／Si BJT 教學網頁。純靜態網站（TypeScript + Vite + Three.js），數值計算在 Web Worker 內進行，沒有後端，也不傳送任何資料。
+
+> **限制聲明**　這是 1D 教學與概念驗證工具，不包含 2D current crowding、extrinsic base resistance、parasitic capacitance、avalanche breakdown、velocity overshoot 與 tunneling，不能取代商用 TCAD，也不能用來預測實際製程的 f_T。
+
+## 最快的開法
+
+直接雙擊 [`SiGe_HBT_Lab.html`](SiGe_HBT_Lab.html)。所有程式、字型與求解器都在這一個檔案裡，不需要安裝、不需要伺服器，也可以離線使用。修改原始碼後，用 `npm run build:single` 重新產生。
+
+## 開發方式
+
+需要 Node.js 22 以上（開發時使用 24.24.0）。
+
+```powershell
+npm ci
+npm run dev
+```
+
+其他指令：`npm test`（自動化測試）、`npm run typecheck`、`npm run build`（輸出到 `dist/`）、`npm run preview`（預覽正式版）。
+
+開發時這台電腦沒有安裝 Node，所以把官方免安裝版放在 `.tools/node/`（已列入 `.gitignore`）。要用它時，先在本資料夾的 PowerShell 執行：
+
+```powershell
+$env:PATH = "$PWD\.tools\node;$env:PATH"
+```
+
+`index.html` 與 `dist/` 需要透過 http 開啟；直接雙擊時瀏覽器會擋下 module，頁面會自動轉到 `SiGe_HBT_Lab.html`。
+
+## 部署到 GitHub Pages
+
+網址：<https://edupnewp29-web.github.io/sige-hbt-lab/>
+
+- `main` 分支放原始碼，`gh-pages` 分支只放 `npm run build` 產生的 `dist/` 內容；Pages 由 `gh-pages` 分支發布。
+- 更新網站：跑過 `npm test` 與 `npm run build` 後，把新的 `dist/` 內容推送到 `gh-pages`。
+- `base` 為相對路徑，因此放在任何子路徑都可以執行。
+
+## 五個模式
+
+| 模式 | 內容 |
+|---|---|
+| 探索 | 調整參數與偏壓，看 3D 元件、位置圖（7 種）與電性圖（7 種） |
+| 比較 | 與「同 doping、無 Ge」或釘選元件對照，列出倍率與低注入解析式；Ge 形狀總表 |
+| 教學 | 9 步，從 NPN 符號到 Kirk effect |
+| 我的提問 | 讀教科書時問過的問題：教科書說法、推論（分開標示）、本 App 實算、一鍵重現 |
+| 驗證 | 在瀏覽器內執行與 Vitest 相同的驗證程式 |
+
+## 物理模型
+
+- 1D Poisson、electron continuity、hole continuity；300 K；Boltzmann statistics；完全游離。
+- 通量為含 band edge 與 density of states 的 heterojunction Scharfetter–Gummel 形式。令
+
+$$
+\phi_n^{*} = \psi + V_n, \qquad \phi_p^{*} = \psi - V_p
+$$
+
+  其中 V_n、V_p 收納 band edge 位移、BGN 與 density of states。平衡時通量恆為零；若誤用 homojunction 公式，會出現約 3.5e7 A/cm² 的假電流（驗證頁有這個對照）。
+- 復合：SRH（trap 在 midgap）與 Auger。
+- 求解：coupled Newton（3×3 block tridiagonal）加 bias continuation；失敗時先用 Gummel iteration 拉近再回到 Newton。
+- **Base contact 只固定 hole quasi-Fermi potential**，electron continuity 照常求解。
+- f_T 為 quasi-static：對 V_BE 做小擾動，由電荷變化除以電流變化取得，再依 Cressler & Niu 12.3.3 的 regional analysis 拆成 emitter、E-B、base、B-C、collector 五項。
+- τ_B 由 base 內多餘 electron 電荷計算；V_A 由 I_C 對 V_CB 的斜率計算；另以 Moll–Ross／Kroemer 積分交叉檢查。
+
+### 未收斂與多重解
+
+- 沒有收斂就顯示「未收斂」，不顯示曲線、不沿用舊結果；sweep 中未收斂的點以斷線表示。
+- 部分 base 很輕或很薄的元件在高 V_CB 下會 punch-through，I–V 變成 S 形，同一偏壓有兩個都滿足守恆的穩態解。一般 continuation 會停在折返點，此時改由 V_CE = 0 的飽和態往上求解；收斂條件不變，狀態列會註明「由飽和側求得，此偏壓可能有多重穩態解」。`tests/bistable.test.ts` 是對應的測試。
+
+## 係數與來源
+
+全部集中在 [`src/physics/constants.ts`](src/physics/constants.ts)，每項附單位與來源，網頁底部「係數與來源」也會列出。
+
+| 項目 | 來源 |
+|---|---|
+| Si 的 E_g、N_c、N_v、介電常數；Ge 介電常數 | Sze & Ng 3rd ed. 附錄 |
+| ΔE_g（74 meV／10% Ge）、ΔE_v／ΔE_g = 1 | Cressler & Niu (2003) 式 (2.19)、p.60 |
+| Minority mobility | Taur & Ning 2nd ed. 式 (2.140)–(2.141) |
+| Majority mobility | Arora, Hauser & Roulston, IEEE TED ED-29, 292 (1982) |
+| Bandgap narrowing | Taur & Ning 2nd ed. 式 (6.16)–(6.17) |
+| Auger | Dziewior & Schmid, APL 31, 346 (1977) |
+| Velocity saturation | Caughey & Thomas, Proc. IEEE 55, 2192 (1967) |
+| Ge 對 mobility 的修正（選項） | Cressler & Niu 式 (2.17)–(2.18) 的示例係數 |
+| Strain 臨界厚度 | Cressler & Niu 式 (2.13)、p.54 |
+| **教學假設**（沒有文獻值） | SRH lifetime 1e-7 s、BGN 在兩個 band 各分一半、Ge 對 N_c、N_v 的修正 |
+
+Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐一對照期刊原文**。
+
+## 其他假設
+
+- Preset C 也加上與 A、B 相同的 100 nm n⁺ subcollector。
+- 由上述 E_g、N_c、N_v 算得 n_i 約 1.07e10 cm⁻³；Sze 列的實驗值為 9.65e9 cm⁻³。為了自洽，採計算值。
+- Velocity saturation 預設關閉；開啟後才會看到以 v_sat 決定的 Kirk effect。
+- 面積固定 1 µm²，沒有任何 extrinsic 電阻與電容，因此 f_T 會高於實際元件。
+- Doping 高於約 1e19 cm⁻³ 時，Boltzmann statistics 只是近似。
+- Strain 警告只適合判斷量級。
+
+## 驗證結果
+
+2026-12-25 於 Windows 11、Node 24.24.0 執行。`npm test`：5 個檔案、35 項測試全數通過。
+
+| 檢查 | Preset A | Preset B | Preset C | 門檻 |
+|---|---|---|---|---|
+| 平衡 Fermi level 偏差（meV） | 1.5e-18 | 9.5e-19 | 4.4e-20 | < 1e-3 |
+| 平衡 np 相對偏差 | 7.2e-15 | 4.0e-15 | 3.9e-15 | < 1e-6 |
+| 平衡電流（A） | 4.1e-31 | 2.1e-30 | 5.4e-34 | < 1e-18 |
+| E-B built-in potential 誤差 | 0.158% | 0.158% | 0.070% | < 1% |
+| KCL 殘差／I_B | 2.0e-12 | 1.1e-13 | 5.3e-13 | < 1e-6 |
+| I_C 斜率（mV/dec，理論 59.53） | **61.19（2.80%）** | 60.22（1.17%） | 60.40（1.47%） | < 2% |
+| 網格加倍後 I_C 變化 | 0.062% | 0.025% | 0.028% | < 1% |
+| 網格加倍後 I_B 變化 | 0.001% | 0.002% | 0.001% | < 1% |
+| Gummel 對 Newton 最大差 | 1.4e-13 | 2.0e-13 | 3.3e-13 | < 1e-4 |
+| I_C 對 Kroemer 積分 | 0.09% | 0.06% | 0.04% | < 15% |
+| τ_B 對 W²／(2D_n) | – | 9.8% | 9.2% | < 30%（自訂） |
+
+SiGe 對 Si（Preset A 對 B，V_BE 0.65 V、V_CE 1.65 V）：
+
+| 倍率 | 數值解 | 解析式 | 差 |
+|---|---|---|---|
+| I_C | 17.08 | 17.76 | 3.8% |
+| β | 16.50 | 17.76 | 7.1% |
+| V_A | 3.18 | 3.49 | 9.0% |
+| τ_B | 0.570 | 0.550 | 3.6% |
+| I_B | 1.035 | 1 | 3.5% |
+
+### 未達原始門檻的一項
+
+**Preset A 的 I_C 斜率為 61.19 mV/dec，超出原訂的 2%。** 門檻沒有放寬，驗證頁標示為「△ 偏離」，自動化測試則改以下列方式確認原因：
+
+- V_BE 上升時 E-B depletion region 縮小，neutral base 的 emitter 側邊界由 109.83 nm 移到 108.56 nm；該處 Ge 較少，bandgap 較大，I_C 因此增加得比理想值慢。這就是 Cressler & Niu 6.1 節的 Ge grading effect。
+- 扣除這個可獨立算出的因子後，斜率為 59.529 mV/dec，目標 59.526，誤差 0.004%。
+- 平坦的 box Ge 為 60.27 mV/dec（1.25%），在門檻內。
+
+### 極端參數
+
+- 介面上 15 個滑桿逐一推到最小與最大：30 種狀態全部收斂。
+- 隨機極端參數：1,200 組（含介面未開放的尺寸參數）與 4,405 組（介面範圍，偏重最高偏壓），共 0 組未收斂。這是抽樣結果，不保證所有組合都收斂。
+- 單一偏壓點通常幾毫秒，最慢約 0.7 秒（同時執行 8 個程序時量得）。
+
+### 瀏覽器檢查
+
+以 Chromium 核心的內建瀏覽器檢查桌機 1440×900 與模擬手機 414×896。**沒有在 iPhone／iOS Safari 實機測試過。**
+
+## 專案結構
+
+```
+src/physics/   係數、參數、材料模型
+src/solver/    網格、線性求解、drift-diffusion、參數萃取、驗證
+src/worker/    Web Worker 與通訊（過期計算會取消）
+src/charts/    SVG 圖表與 CSV
+src/three/     3D 場景
+src/content/   教學步驟與「我的提問」
+src/ui/        介面
+tests/         Vitest
+```

@@ -1,0 +1,133 @@
+/** 輕量 SVG 線圖：單一 y 軸、log/linear、hover crosshair + tooltip、外部游標同步、表格檢視 */
+import { rich, richSvg } from '../ui/dom';
+export interface Series { name: string; color: string; x: ArrayLike<number>; y: ArrayLike<number>; ref?: boolean; width?: number; label?: string; dots?: boolean; dash?: string }
+export interface Spec {
+  title: string; xLabel: string; yLabel: string; xlog?: boolean; ylog?: boolean;
+  x?: [number, number]; y?: [number, number]; series: Series[];
+  regions?: { x0: number; x1: number; label: string; tint?: string }[];
+  marks?: { x: number; y?: number; label: string }[]; note?: string; height?: number;
+  fx?: (v: number) => string; fy?: (v: number) => string; positional?: boolean; minDecades?: number;
+}
+const NS = 'http://www.w3.org/2000/svg';
+export const fmt = (v: number, d = 3): string => {
+  if (!isFinite(v)) return '—'; if (v === 0) return '0';
+  const a = Math.abs(v); return a >= 1e5 || a < 1e-2 ? v.toExponential(d - 1).replace('e+', 'e') : String(+v.toPrecision(d));
+};
+const sup = (n: number) => String(n).split('').map((c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c] ?? '⁻').join('');
+function ticks(a: number, b: number, n: number): number[] {
+  const s = (b - a) / n, m = 10 ** Math.floor(Math.log10(s)), k = [1, 2, 2.5, 5, 10].find((v) => v * m >= s)! * m, r: number[] = [];
+  for (let v = Math.ceil(a / k - 1e-9) * k; v <= b + 1e-9 * k; v += k) r.push(Math.abs(v) < k * 1e-9 ? 0 : v);
+  return r;
+}
+export class Plot {
+  readonly el = document.createElement('figure');
+  private body = document.createElement('div'); private tip = document.createElement('div'); private head = document.createElement('figcaption'); private legend = document.createElement('div'); private foot = document.createElement('div');
+  private svg: SVGSVGElement | null = null; private cross: SVGLineElement | null = null; private dots: SVGGElement | null = null;
+  private spec: Spec | null = null; private table = false; private msg = '';
+  private g = { l: 58, r: 14, t: 10, b: 38, w: 400, h: 230 }; private sx = (v: number) => v; private sy = (v: number) => v; private ix = (v: number) => v;
+  private ro: ResizeObserver;
+  constructor(private onHover?: (x: number | null) => void) {
+    this.el.className = 'plot'; this.body.className = 'plot-body'; this.tip.className = 'plot-tip'; this.legend.className = 'plot-legend'; this.foot.className = 'plot-note';
+    this.tip.hidden = true;
+    this.el.append(this.head, this.legend, this.body, this.foot); this.body.append(this.tip);
+    let w0 = 0; this.ro = new ResizeObserver((e) => { const w = Math.round(e[0].contentRect.width); if (Math.abs(w - w0) > 1) { w0 = w; this.draw(); } }); this.ro.observe(this.body);
+    const mv = (e: PointerEvent) => this.move(e);
+    this.body.addEventListener('pointermove', mv); this.body.addEventListener('pointerdown', mv);
+    this.body.addEventListener('pointerleave', () => { this.setCursor(null); this.onHover?.(null); });
+  }
+  set(spec: Spec) { this.spec = spec; this.msg = ''; this.draw(); }
+  /** 未收斂或尚無資料：清空曲線，只顯示訊息 */
+  message(title: string, m: string) { this.spec = null; this.msg = m; this.head.replaceChildren(rich(title)); this.draw(); }
+  busy(b: boolean) { this.el.classList.toggle('busy', b); }
+  private draw() {
+    this.svg?.remove(); this.svg = null; this.body.querySelector('table')?.remove(); this.body.querySelector('.plot-msg')?.remove(); this.tip.hidden = true;
+    const s = this.spec;
+    if (!s) { this.legend.replaceChildren(); this.foot.textContent = ''; const d = document.createElement('div'); d.className = 'plot-msg'; d.textContent = this.msg; this.body.append(d); return; }
+    this.head.replaceChildren(document.createElement('span'));
+    this.head.firstElementChild!.append(rich(s.title));
+    const tb = document.createElement('button'); tb.className = 'mini'; tb.textContent = this.table ? '圖形' : '表格'; tb.onclick = () => { this.table = !this.table; this.draw(); }; this.head.append(tb);
+    const seen = new Set<string>();
+    this.legend.replaceChildren(...s.series.filter((q) => q.name && !seen.has(q.name) && seen.add(q.name)).map((q) => {
+      const d = document.createElement('span'); d.innerHTML = `<svg width="22" height="8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" stroke="${q.color}" stroke-width="2.5" ${q.dash || q.ref ? `stroke-dasharray="${q.dash ?? '5 3'}"` : ''}/></svg>`; const t = document.createElement('b'); t.append(rich(q.name)); d.append(t); return d;
+    }));
+    this.foot.replaceChildren(rich(s.note ?? ''));
+    if (this.table) return this.drawTable(s);
+    const W = Math.max(240, this.body.clientWidth || 400), H = Math.round((s.height ?? 230) * (innerWidth > 900 && innerHeight < 1000 ? 0.82 : 1)), g = (this.g = { ...this.g, w: W, h: H });
+    const all: number[] = [], xs: number[] = [];
+    for (const q of s.series) for (let i = 0; i < q.x.length; i++) { const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || (s.x && (x < s.x[0] || x > s.x[1])) || (s.xlog && x <= 0)) continue; xs.push(x); if (!s.ylog || y > 0) all.push(y); }
+    if (!all.length) { this.spec = null; this.msg = '沒有可顯示的資料'; const t = s.title; this.draw(); this.head.replaceChildren(rich(t)); return; }
+    let [x0, x1] = s.x ?? [xs.reduce((a, b) => Math.min(a, b)), xs.reduce((a, b) => Math.max(a, b))];
+    let y0 = all.reduce((a, b) => Math.min(a, b)), y1 = all.reduce((a, b) => Math.max(a, b));
+    if (s.ylog) { y1 = 10 ** Math.ceil(Math.log10(y1) - 0.02); y0 = 10 ** Math.floor(Math.log10(y0) + 0.02); if (s.minDecades) y0 = Math.max(y0, y1 / 10 ** s.minDecades); if (y0 >= y1) y0 = y1 / 10; }
+    else { const p = (y1 - y0) * 0.07 || Math.abs(y1) * 0.1 || 1; y1 += p; y0 = y0 >= 0 && y0 < 0.4 * y1 ? 0 : y0 - p; }
+    if (s.y) [y0, y1] = s.y;
+    if (x0 === x1) x1 = x0 + 1;
+    const pw = W - g.l - g.r, ph = H - g.t - g.b, lx = (v: number) => (s.xlog ? Math.log10(v) : v), ly = (v: number) => (s.ylog ? Math.log10(v) : v);
+    this.sx = (v) => g.l + ((lx(v) - lx(x0)) / (lx(x1) - lx(x0))) * pw; this.sy = (v) => g.t + (1 - (ly(v) - ly(y0)) / (ly(y1) - ly(y0))) * ph;
+    this.ix = (p) => { const t = lx(x0) + ((p - g.l) / pw) * (lx(x1) - lx(x0)); return s.xlog ? 10 ** t : t; };
+    const mk = (n: string, a: Record<string, string | number>, p?: Element, txt?: string) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, String(a[k])); if (txt != null) { if (txt.includes('_')) richSvg(e, txt); else e.textContent = txt; } p?.append(e); return e; };
+    const svg = (this.svg = mk('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${s.title}；橫軸 ${s.xLabel}，縱軸 ${s.yLabel}` }) as SVGSVGElement);
+    const id = `c${Math.random().toString(36).slice(2)}`;
+    mk('rect', { x: g.l, y: g.t, width: pw, height: ph }, mk('clipPath', { id }, svg));
+    for (const r of s.regions ?? []) {
+      const a = Math.max(g.l, this.sx(Math.max(r.x0, x0))), b = Math.min(g.l + pw, this.sx(Math.min(r.x1, x1))); if (!(b > a)) continue;
+      mk('rect', { x: a, y: g.t, width: b - a, height: ph, class: r.tint ?? 'region' }, svg);
+      if (b - a > 24 && r.label) mk('text', { x: (a + b) / 2, y: g.t + 11, class: 'reg-t', 'text-anchor': 'middle' }, svg, b - a > r.label.length * 7 ? r.label : r.label[0]);
+    }
+    const logT = (a: number, b: number, max: number) => { const r: number[] = [], e0 = Math.ceil(Math.log10(a) - 1e-9), e1 = Math.floor(Math.log10(b) + 1e-9), st = Math.max(1, Math.ceil((e1 - e0) / max)); for (let e = e0; e <= e1; e += st) r.push(10 ** e); return r; };
+    const lab = (v: number, log?: boolean) => { if (log) return `10${sup(Math.round(Math.log10(v)))}`; return Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < 1e-3) ? v.toExponential(1).replace('e+', 'e') : String(+v.toPrecision(4)); };
+    for (const v of s.ylog ? logT(y0, y1, 7) : ticks(y0, y1, 5)) { const y = this.sy(v); mk('line', { x1: g.l, x2: g.l + pw, y1: y, y2: y, class: 'grid' }, svg); mk('text', { x: g.l - 6, y: y + 4, class: 'tick', 'text-anchor': 'end' }, svg, lab(v, s.ylog)); }
+    for (const v of s.xlog ? logT(x0, x1, Math.floor(pw / 45)) : ticks(x0, x1, Math.max(3, Math.floor(pw / 70)))) { const x = this.sx(v); mk('line', { x1: x, x2: x, y1: g.t + ph, y2: g.t + ph + 4, class: 'axis' }, svg); mk('text', { x, y: g.t + ph + 16, class: 'tick', 'text-anchor': 'middle' }, svg, lab(v, s.xlog)); }
+    mk('line', { x1: g.l, x2: g.l + pw, y1: g.t + ph, y2: g.t + ph, class: 'axis' }, svg);
+    mk('text', { x: g.l + pw / 2, y: H - 4, class: 'ax-t', 'text-anchor': 'middle' }, svg, s.xLabel);
+    mk('text', { x: 12, y: g.t + ph / 2, class: 'ax-t', 'text-anchor': 'middle', transform: `rotate(-90 12 ${g.t + ph / 2})` }, svg, s.yLabel);
+    const pl = mk('g', { 'clip-path': `url(#${id})` }, svg), used: number[] = [];
+    for (const q of s.series) {
+      let d = '', pen = false, last: [number, number] | null = null;
+      for (let i = 0; i < q.x.length; i++) {
+        const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || (s.ylog && y <= 0) || (s.xlog && x <= 0)) { pen = false; continue; }
+        const X = this.sx(x), Y = Math.max(-1e4, Math.min(1e4, this.sy(y))); d += `${pen ? 'L' : 'M'}${X.toFixed(1)} ${Y.toFixed(1)}`; pen = true; if (x <= x1 + 1e-9) last = [X, Y];
+      }
+      mk('path', { d, fill: 'none', stroke: q.color, 'stroke-width': q.width ?? 2, 'stroke-linejoin': 'round', 'stroke-dasharray': q.dash ?? (q.ref ? '5 3' : 'none'), opacity: q.ref ? 0.85 : 1 }, pl);
+      if (q.label && last) { let Y = Math.min(g.t + ph - 4, Math.max(g.t + 22, last[1] - 5)); for (let k = 0; k < 6 && used.some((u) => Math.abs(u - Y) < 12); k++) Y -= 12; used.push(Y); mk('text', { x: Math.min(last[0], g.l + pw) - 4, y: Y, class: 'dl', 'text-anchor': 'end' }, svg, q.label); }
+    }
+    for (const m of s.marks ?? []) { if (m.x < x0 || m.x > x1 || !isFinite(m.x)) continue; const X = this.sx(m.x); mk('line', { x1: X, x2: X, y1: g.t, y2: g.t + ph, class: 'mark' }, svg); mk('text', { x: X > W * 0.65 ? X - 4 : X + 4, y: g.t + ph - 6, class: 'dl', 'text-anchor': X > W * 0.65 ? 'end' : 'start' }, svg, m.label); }
+    this.cross = mk('line', { y1: g.t, y2: g.t + ph, class: 'cross', visibility: 'hidden' }, svg) as SVGLineElement; this.dots = mk('g', {}, svg) as SVGGElement;
+    this.body.prepend(svg);
+  }
+  private drawTable(s: Spec) {
+    const base = s.series[0], n = base.x.length, step = Math.max(1, Math.floor(n / 40)), t = document.createElement('table');
+    const rows: number[] = []; for (let i = 0; i < n; i += step) if (!s.x || (base.x[i] >= s.x[0] && base.x[i] <= s.x[1])) rows.push(i);
+    const same = s.series.filter((q) => q.name || q.label);
+    t.innerHTML = `<thead><tr><th>${s.xLabel}</th>${same.map((q) => `<th>${q.name || ''} ${q.label ?? ''}</th>`).join('')}</tr></thead><tbody>${rows.map((i) => `<tr><td>${fmt(base.x[i], 4)}</td>${same.map((q) => `<td>${fmt(at(q, base.x[i]))}</td>`).join('')}</tr>`).join('')}</tbody>`;
+    this.body.append(t);
+  }
+  private move(e: PointerEvent) {
+    if (!this.svg || !this.spec) return;
+    const r = this.svg.getBoundingClientRect(), p = ((e.clientX - r.left) / r.width) * this.g.w;
+    if (p < this.g.l || p > this.g.w - this.g.r) { this.setCursor(null); return; }
+    const x = this.ix(p); this.setCursor(x, true); this.onHover?.(x);
+  }
+  setCursor(x: number | null, tip = false) {
+    if (!this.svg || !this.spec || !this.cross || !this.dots) return;
+    this.dots.replaceChildren();
+    const s = this.spec, g = this.g, X = x == null ? NaN : this.sx(x);
+    if (x == null || !(X >= g.l - 0.5 && X <= g.w - g.r + 0.5)) { this.cross.setAttribute('visibility', 'hidden'); this.tip.hidden = true; return; }
+    this.cross.setAttribute('x1', String(X)); this.cross.setAttribute('x2', String(X)); this.cross.setAttribute('visibility', 'visible');
+    let h = `<b>${s.xLabel.replace(/（.*/, '')} ${s.fx ? s.fx(x) : fmt(x, 4)}</b>`;
+    for (const q of s.series) {
+      const y = at(q, x); if (!isFinite(y)) continue; const Y = this.sy(y);
+      if (Y > g.t && Y < g.h - g.b) { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', String(X)); c.setAttribute('cy', String(Y)); c.setAttribute('r', '4'); c.setAttribute('fill', q.color); c.setAttribute('class', 'ring'); this.dots.append(c); }
+      h += `<div><i style="background:${q.color};${q.ref ? 'opacity:.55' : ''}"></i>${q.name || ''} ${q.name && q.label ? '' : q.label ?? ''}<span>${s.fy ? s.fy(y) : fmt(y)}</span></div>`;
+    }
+    if (!tip) { this.tip.hidden = true; return; }
+    this.tip.innerHTML = h; this.tip.hidden = false;
+    const w = this.tip.offsetWidth, k = this.body.clientWidth / g.w; this.tip.style.left = `${X * k > this.body.clientWidth / 2 ? Math.max(0, X * k - w - 12) : X * k + 12}px`;
+  }
+}
+/** 線性內插；x 可為遞增或遞減，遇 NaN 回傳 NaN */
+function at(q: Series, x: number): number {
+  const n = q.x.length; if (!n) return NaN;
+  for (let i = 0; i < n - 1; i++) { const a = q.x[i], b = q.x[i + 1]; if ((x >= a && x <= b) || (x <= a && x >= b)) return b === a ? q.y[i] : q.y[i] + ((q.y[i + 1] - q.y[i]) * (x - a)) / (b - a); }
+  return x === q.x[n - 1] ? q.y[n - 1] : NaN;
+}

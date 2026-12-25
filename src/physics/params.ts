@@ -1,0 +1,36 @@
+import { COEF } from './constants';
+
+export type GeShape = 'box' | 'triangular' | 'trapezoidal' | 'retrograde' | 'none';
+/** 長度 nm、濃度 cm⁻³、Ge 為 fraction（0–0.25） */
+export interface DeviceParams {
+  Ne: number; We: number;
+  /** base doping：emitter 側與 collector 側；兩者相等即 uniform，否則 log-linear 漸變 */
+  NbE: number; NbC: number; Wb: number;
+  Nc: number; Wc: number;
+  Nsub: number; Wsub: number;
+  geShape: GeShape;
+  geE: number; geC: number;
+  /** Ge 邊緣 ramp 寬度（在平台外側） */
+  geRamp: number;
+  /** Ge 平台起點相對 E-B junction；負值 = 伸入 emitter */
+  geOffE: number;
+  /** Ge 平台終點相對 C-B junction；正值 = 伸入 collector */
+  geOffC: number;
+  tau: number;
+  bgn: boolean; vsat: boolean; geMob: boolean; geDos: boolean; geEps: boolean;
+  dEg: number; evRatio: number;
+}
+export interface Bias { vbe: number; vce: number }
+
+export const PRESET_A: DeviceParams = {
+  Ne: 5e19, We: 100, NbE: 5e18, NbC: 5e18, Wb: 40, Nc: 1e17, Wc: 300, Nsub: 1e19, Wsub: 100,
+  geShape: 'trapezoidal', geE: 0.05, geC: 0.15, geRamp: 5, geOffE: 0, geOffC: 0,
+  tau: COEF.tau.value, bgn: true, vsat: false, geMob: false, geDos: false, geEps: false,
+  dEg: COEF.dEg.value, evRatio: COEF.evRatio.value,
+};
+export const PRESET_B: DeviceParams = { ...PRESET_A, geShape: 'none', geE: 0, geC: 0 };
+export const PRESET_C: DeviceParams = {
+  ...PRESET_B, Ne: 1e19, We: 300, NbE: 1e17, NbC: 1e17, Wb: 300, Nc: 1e16, Wc: 1000,
+};
+export const PRESETS = { A: PRESET_A, B: PRESET_B, C: PRESET_C };
+export const noGe = (p: DeviceParams): DeviceParams => ({ ...p, geShape: 'none', geE: 0, geC: 0 });

@@ -1,0 +1,77 @@
+import { gummelSweep, outputSweep, solvePoint, variantSweep } from '../solver/jobs';
+import { VALIDATIONS } from '../solver/validation';
+import type { Channel, Req, Res } from './protocol';
+
+const latest = new Map<Channel, number>();
+const queue: Req[] = [];
+const PRIO: Channel[] = ['point', 'gummel', 'output', 'variants', 'validate'];
+let running = false;
+const post = (m: Res) => (self as unknown as Worker).postMessage(m);
+// 用 MessageChannel 讓出 event loop，使新的請求能在每個 bias point 之間進來
+const mc = new MessageChannel(); let wake: (() => void) | null = null;
+mc.port1.onmessage = () => wake?.();
+const tick = () => new Promise<void>((r) => { wake = r; mc.port2.postMessage(0); });
+
+self.onmessage = (e: MessageEvent<Req>) => {
+  const r = e.data; latest.set(r.ch, r.id);
+  for (let i = queue.length - 1; i >= 0; i--) if (queue[i].ch === r.ch) queue.splice(i, 1);
+  queue.push(r); if (!running) void pump();
+};
+const stale = (r: Req) => latest.get(r.ch) !== r.id;
+function urgent() {
+  const i = queue.findIndex((r) => r.ch === 'point');
+  if (i >= 0) doPoint(queue.splice(i, 1)[0]);
+}
+function doPoint(r: Req) {
+  if (r.ch !== 'point' || stale(r)) return;
+  try { post({ id: r.id, ch: 'point', done: true, point: { dev: solvePoint(r.p, r.bias), ref: solvePoint(r.ref, r.bias) } }); }
+  catch (err) { post({ id: r.id, ch: 'point', done: true, error: String(err) }); }
+}
+async function pump() {
+  running = true;
+  await tick();
+  while (queue.length) {
+    queue.sort((a, b) => PRIO.indexOf(a.ch) - PRIO.indexOf(b.ch));
+    const r = queue.shift()!;
+    try { await run(r); } catch (err) { post({ id: r.id, ch: r.ch, done: true, error: String(err) }); }
+    await tick();
+  }
+  running = false;
+}
+/** 逐步執行 generator；每步讓出一次，過期即中止 */
+async function drain<T>(r: Req, g: Generator<T>, on: (v: T) => void): Promise<boolean> {
+  for (const v of g) { on(v); await tick(); if (stale(r)) return false; urgent(); }
+  return true;
+}
+async function run(r: Req) {
+  if (stale(r)) return;
+  switch (r.ch) {
+    case 'point': doPoint(r); return;
+    case 'gummel': {
+      const out = { dev: [], ref: [] } as NonNullable<Res['gummel']>;
+      if (!(await drain(r, gummelSweep(r.p, r.vcb), (v) => out.dev.push(v)))) return;
+      post({ id: r.id, ch: r.ch, done: false, gummel: out });
+      if (!(await drain(r, gummelSweep(r.ref, r.vcb), (v) => out.ref.push(v)))) return;
+      post({ id: r.id, ch: r.ch, done: true, gummel: out }); return;
+    }
+    case 'output': {
+      const out = { dev: [], ref: [] } as NonNullable<Res['output']>;
+      if (!(await drain(r, outputSweep(r.p, r.bias, r.mode), (v) => out.dev.push(v)))) return;
+      if (!(await drain(r, outputSweep(r.ref, r.bias, r.mode), (v) => out.ref.push(v)))) return;
+      post({ id: r.id, ch: r.ch, done: true, output: out }); return;
+    }
+    case 'variants': {
+      const rows: NonNullable<Res['variants']> = [];
+      const ok = await drain(r, variantSweep(r.p, r.list), (v) => { rows.push(v); post({ id: r.id, ch: r.ch, done: rows.length === r.list.length, variants: rows }); });
+      void ok; return;
+    }
+    case 'validate': {
+      const out: NonNullable<Res['validate']> = [];
+      for (const v of VALIDATIONS) {
+        out.push({ title: v.title, checks: v.run() });
+        post({ id: r.id, ch: r.ch, done: out.length === VALIDATIONS.length, progress: out.length / VALIDATIONS.length, validate: out });
+        await tick(); if (stale(r)) return; urgent();
+      }
+    }
+  }
+}
