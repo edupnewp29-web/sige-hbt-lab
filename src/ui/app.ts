@@ -3,6 +3,7 @@ import { Plot } from '../charts/plot';
 import { COEF } from '../physics/constants';
 import { PRESETS, noGe, type Bias, type DeviceParams } from '../physics/params';
 import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
+import { RELEASES, VERSION, VERSION_DATE } from '../content/version';
 import type { Action } from '../content/types';
 import { Scene3D } from '../three/scene';
 import { SolverClient } from '../worker/client';
@@ -30,7 +31,7 @@ export class App {
     this.root = root;
     this.theme(store.get('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')); this.font(+(store.get('font') ?? 1) || 1);
     const stage = h('div', { class: 'stage' });
-    const top = h('header', { class: 'top' }, h('h1', {}, 'SiGe HBT／Si BJT 立體互動實驗室'), this.status,
+    const top = h('header', { class: 'top' }, h('h1', {}, 'SiGe HBT／Si BJT 立體互動實驗室'), h('span', { class: 'ver', title: '版本紀錄在頁尾' }, `v${VERSION}（${VERSION_DATE}）`), this.status,
       h('div', { class: 'tools' }, h('button', { title: '縮小字體', 'aria-label': '縮小字體', onclick: () => this.font(this.fs - 0.1) }, 'A−'), h('button', { title: '放大字體', 'aria-label': '放大字體', onclick: () => this.font(this.fs + 0.1) }, 'A+'), h('button', { onclick: () => this.theme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }, '深／淺色'), h('button', { onclick: () => this.panels.forEach((x) => x.reset()) }, '重設版面'), this.csvBtn, h('button', { onclick: () => this.reset() }, '重設')));
     this.params = new ParamPanel((d) => this.set({ p: d }), (b) => this.set({ bias: b }), (k) => this.applyPreset(k));
     this.posPlot = new Plot((x) => this.cursor(x)); this.elPlot = new Plot();
@@ -41,7 +42,7 @@ export class App {
     left.body.append(this.params.el);
     right.body.append(h('div', { class: 'slides' }, h('div', { class: 'card' }, h('h3', {}, '沿位置 x'), this.posChips, this.posPlot.el), h('div', { class: 'card' }, h('h3', {}, '電性'), this.elChips, this.elPlot.el)));
     this.panels = [left, right, this.mp];
-    const foot = h('footer', { class: 'foot' }, h('p', {}, rich(DISCLAIMER)), h('details', {}, h('summary', {}, '係數與來源'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['說明', '數值', '單位', '來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...Object.values(COEF).map((c) => h('tr', {}, h('td', {}, c.desc), h('td', {}, String(c.value)), h('td', {}, c.unit), h('td', {}, c.src))))))));
+    const foot = h('footer', { class: 'foot' }, h('p', {}, rich(DISCLAIMER)), h('details', {}, h('summary', {}, `版本紀錄（目前 v${VERSION}）`), h('ul', { class: 'rel' }, ...RELEASES.map((r) => h('li', {}, h('b', {}, `v${r.v}`), `　${r.date}　${r.notes}`)))), h('details', {}, h('summary', {}, '係數與來源'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['說明', '數值', '單位', '來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...Object.values(COEF).map((c) => h('tr', {}, h('td', {}, c.desc), h('td', {}, String(c.value)), h('td', {}, c.unit), h('td', {}, c.src))))))));
     root.append(top, h('main', { class: 'grid' }, left.el, h('div', { class: 'center' }, h('div', { class: 'stagebox' }, stage, this.metrics, this.lookBar, this.cur3d), this.mp.el), right.el), foot, this.tabs);
     this.scene = new Scene3D(stage, (x) => { this.cursor(x); this.posPlot.setCursor(x); });
     this.drawLook(); const m0 = location.hash.slice(1) as Mode; this.setMode(MODES.some((v) => v[0] === m0) ? m0 : 'explore'); this.solve(true);

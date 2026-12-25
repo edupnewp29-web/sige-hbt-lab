@@ -1,3 +1,4 @@
+import { VERSION, VERSION_DATE } from '../content/version';
 import { junctions } from '../physics/material';
 import type { DeviceParams } from '../physics/params';
 import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
@@ -59,7 +60,7 @@ export function elSpec(k: ElKey, c: ElCtx): Spec {
   }
 }
 export function toCsv(point: PointResult | null, g: ElCtx['g'] | null, o: ElCtx['o'], tag: string): string {
-  const L: string[] = [`# SiGe HBT & BJT Interactive Lab, 1D teaching model`, `# device: ${tag}`];
+  const L: string[] = [`# SiGe HBT & BJT Interactive Lab v${VERSION} (${VERSION_DATE}), 1D teaching model`, `# device: ${tag}`];
   if (point) {
     if (!point.ok) L.push('# WARNING: operating point NOT converged; profile omitted');
     else {

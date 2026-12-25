@@ -32,6 +32,7 @@ $env:PATH = "$PWD\.tools\node;$env:PATH"
 網址：<https://edupnewp29-web.github.io/sige-hbt-lab/>
 
 - `main` 分支放原始碼，`gh-pages` 分支只放 `npm run build` 產生的 `dist/` 內容；Pages 由 `gh-pages` 分支發布。
+- 發新版時，在 `src/content/version.ts` 最前面加一筆，並同步 `package.json` 與 `package-lock.json` 的版次（測試會檢查一致）。
 - 更新網站：跑過 `npm test` 與 `npm run build` 後，把新的 `dist/` 內容推送到 `gh-pages`。
 - `base` 為相對路徑，因此放在任何子路徑都可以執行。
 
@@ -97,7 +98,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 ## 驗證結果
 
-2026-12-25 於 Windows 11、Node 24.24.0 執行。`npm test`：6 個檔案、39 項測試全數通過。
+2026-12-25 於 Windows 11、Node 24.24.0 執行。`npm test`：7 個檔案、40 項測試全數通過。
 
 | 檢查 | Preset A | Preset B | Preset C | 門檻 |
 |---|---|---|---|---|
