@@ -4,6 +4,7 @@ import { COEF } from '../physics/constants';
 import { DEFAULT_BIAS, DEFAULT_PRESET, PRESETS, noGe, type Bias, type DeviceParams, type PresetKey } from '../physics/params';
 import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
 import { IHP_NOTE, IHP_ROWS, IHP_SPEC } from '../content/ihp';
+import { maxButton, pageButton, restore } from './fullscreen';
 import { RELEASES, VERSION, VERSION_DATE } from '../content/version';
 import type { Action } from '../content/types';
 import { Scene3D } from '../three/scene';
@@ -25,7 +26,7 @@ export class App {
   private solver = new SolverClient((m) => this.setStatus('bad', `求解器錯誤：${m}`));
   private scene: Scene3D; private params: ParamPanel; private posPlot: Plot; private elPlot: Plot;
   private status = h('div', { class: 'status', role: 'status', 'aria-live': 'polite' }); private metrics = h('div', { class: 'metrics' }); private posChips = h('div'); private elChips = h('div'); private cur3d = h('div', { class: 'cur3d' });
-  private tabs = h('nav', { class: 'modes', 'aria-label': '模式' }); private panels: Panel[]; private mp: Panel; private cmp: CompareView; private teach: TeachView; private qa: QaView; private val: ValidateView; private root: HTMLElement; private lookBar = h('div', { class: 'look' });
+  private tabs = h('nav', { class: 'modes', 'aria-label': '模式' }); private panels: Panel[]; private mp: Panel; private cmp: CompareView; private teach: TeachView; private qa: QaView; private val: ValidateView; private root: HTMLElement; private lookBar = h('div', { class: 'look' }); private maxBtn = maxButton(() => this.lookBar.parentElement!, '立體圖');
   private csvBtn = h('button', { onclick: () => this.csv() }, '匯出 CSV'); private timer = 0; private t0 = 0;
 
   constructor(root: HTMLElement) {
@@ -33,7 +34,7 @@ export class App {
     this.theme(store.get('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')); this.font(+(store.get('font') ?? 1) || 1);
     const stage = h('div', { class: 'stage' });
     const top = h('header', { class: 'top' }, h('h1', {}, 'SiGe HBT／Si BJT 立體互動實驗室'), h('span', { class: 'ver', title: '版本紀錄在頁尾' }, `v${VERSION}（${VERSION_DATE}）`), this.status,
-      h('div', { class: 'tools' }, h('button', { title: '縮小字體', 'aria-label': '縮小字體', onclick: () => this.font(this.fs - 0.1) }, 'A−'), h('button', { title: '放大字體', 'aria-label': '放大字體', onclick: () => this.font(this.fs + 0.1) }, 'A+'), h('button', { onclick: () => this.theme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }, '深／淺色'), h('button', { onclick: () => this.panels.forEach((x) => x.reset()) }, '重設版面'), this.csvBtn, h('button', { onclick: () => this.reset() }, '重設')));
+      h('div', { class: 'tools' }, h('button', { title: '縮小字體', 'aria-label': '縮小字體', onclick: () => this.font(this.fs - 0.1) }, 'A−'), h('button', { title: '放大字體', 'aria-label': '放大字體', onclick: () => this.font(this.fs + 0.1) }, 'A+'), h('button', { onclick: () => this.theme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }, '深／淺色'), h('button', { onclick: () => this.panels.forEach((x) => x.reset()) }, '重設版面'), pageButton(), this.csvBtn, h('button', { onclick: () => this.reset() }, '重設')));
     this.params = new ParamPanel((d) => this.set({ p: d }), (b) => this.set({ bias: b }), (k) => this.applyPreset(k));
     this.posPlot = new Plot((x) => this.cursor(x)); this.elPlot = new Plot();
     const run = (a: Action) => this.action(a);
@@ -65,7 +66,7 @@ export class App {
   private reset() { this.p = { ...PRESETS[DEFAULT_PRESET] }; this.bias = { ...DEFAULT_BIAS }; this.preset = DEFAULT_PRESET; this.refP = null; this.refName = 'Si BJT'; this.pos = 'band'; this.el = 'gummel'; this.zoom = 'base'; this.out = 'vbe'; this.norm = false; this.overlay = true; this.scene.reset(); this.drawChips(); this.solve(); }
   private applyPreset(k: PresetKey) { if (k === DEFAULT_PRESET) this.bias = { ...DEFAULT_BIAS }; this.p = { ...PRESETS[k] }; this.preset = k; this.solve(); }
   private set(d: { p?: Partial<DeviceParams>; bias?: Partial<Bias> }) { if (d.p) { this.p = { ...this.p, ...d.p }; this.preset = ''; } if (d.bias) this.bias = { ...this.bias, ...d.bias }; this.solve(); }
-  private action(a: Action) {
+  private action(a: Action) { restore();
     if (a.preset) { this.p = { ...PRESETS[a.preset] }; this.preset = a.p ? '' : a.preset; } if (a.p) this.p = { ...this.p, ...a.p }; if (a.bias) this.bias = { ...this.bias, ...a.bias };
     if (a.ref === 'si' || !a.ref) { this.refP = null; this.refName = 'Si BJT'; } else { this.refP = { ...PRESETS[a.ref.preset ?? 'A'], ...a.ref.p }; this.refName = a.ref.name; }
     this.overlay = !!a.ref; if (a.pos) this.pos = a.pos; if (a.el) this.el = a.el; if (a.zoom) this.zoom = a.zoom; if (a.out) this.out = a.out; this.norm = !!a.norm;
@@ -115,7 +116,7 @@ export class App {
   }
   private drawLook() {
     const L = this.scene.look, t = (k: keyof typeof L, n: string) => h('button', { class: L[k] ? 'on' : '', 'aria-pressed': String(L[k]), onclick: () => { L[k] = !L[k]; this.scene.refresh(); this.drawLook(); } }, n);
-    this.lookBar.replaceChildren(t('cut', '剖開'), t('dep', 'Depletion region'), t('band', 'Ec 地形'), t('particles', '粒子'), h('button', { onclick: () => this.scene.reset() }, '重設視角'));
+    this.lookBar.replaceChildren(t('cut', '剖開'), t('dep', 'Depletion region'), t('band', 'Ec 地形'), t('particles', '粒子'), h('button', { onclick: () => this.scene.reset() }, '重設視角'), this.maxBtn);
     this.lookBar.append(h('p', { class: 'hint' }, h('i', { class: 'dot e' }), 'electron　', h('i', { class: 'dot hh' }), 'hole　', h('i', { class: 'dot ge' }), 'Ge 含量　', h('i', { class: 'dot dp' }), 'depletion。粒子為示意，數量與速度隨 log(I) 變化；base 區放大顯示。'));
   }
   private drawChips() {

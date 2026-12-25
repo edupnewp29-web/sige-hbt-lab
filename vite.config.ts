@@ -13,7 +13,7 @@ const single = (): Plugin => ({
     const css = all.flatMap((f) => (f.type === 'asset' && f.fileName.endsWith('.css') ? [String(f.source)] : [])).join('\n')
       .replace(/,\s*url\([^)]*\)\s*format\(["']?(?:woff|truetype)["']?\)/g, ''); // 只留 woff2
     const code = (js[0] as { code: string }).code.replace(/<\/script/gi, '<\\/script');
-    const page = String(html.source).replace(/<script data-file-notice>[\s\S]*?<\/script>/, '').replace(/<script type="module"[^>]*><\/script>/, '').replace(/<link rel="stylesheet"[^>]*>/, '')
+    const page = String(html.source).replace(/<link data-web[^>]*>\s*/g, '').replace(/<script data-file-notice>[\s\S]*?<\/script>/, '').replace(/<script type="module"[^>]*><\/script>/, '').replace(/<link rel="stylesheet"[^>]*>/, '')
       .replace('</head>', () => `<style>${css}</style></head>`).replace('</body>', () => `<script type="module">${code}</script></body>`);
     if (/(?:src|href)="\.?\/?assets\//.test(page) || /url\(["']?\.?\/?assets\//.test(page)) throw new Error('仍有外部資源未內嵌');
     writeFileSync(OUT, page); console.log(`${OUT}  ${(page.length / 1024).toFixed(0)} kB`);

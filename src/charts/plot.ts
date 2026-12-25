@@ -31,6 +31,7 @@ export class Plot {
     this.tip.hidden = true;
     this.el.append(this.head, this.legend, this.body, this.foot); this.body.append(this.tip);
     let w0 = 0; this.ro = new ResizeObserver((e) => { const w = Math.round(e[0].contentRect.width); if (Math.abs(w - w0) > 1) { w0 = w; this.draw(); } }); this.ro.observe(this.body);
+    addEventListener('resize', () => { if (this.spec && !this.table && this.el.isConnected && this.height(this.spec) !== this.g.h) this.draw(); });
     const mv = (e: PointerEvent) => this.move(e);
     this.body.addEventListener('pointermove', mv); this.body.addEventListener('pointerdown', mv);
     this.body.addEventListener('pointerleave', () => { this.setCursor(null); this.onHover?.(null); });
@@ -39,6 +40,11 @@ export class Plot {
   /** 未收斂或尚無資料：清空曲線，只顯示訊息 */
   message(title: string, m: string) { this.spec = null; this.msg = m; this.head.replaceChildren(rich(title)); this.draw(); }
   busy(b: boolean) { this.el.classList.toggle('busy', b); }
+  /** 圖表面板全螢幕時依視窗高度放大，其餘用固定高度 */
+  private height(s: Spec) {
+    if (this.el.closest('.panel-right.max')) return Math.max(230, Math.round(innerWidth > 900 ? innerHeight - 270 : innerHeight * 0.45));
+    return Math.round((s.height ?? 230) * (innerWidth > 900 && innerHeight < 1000 ? 0.82 : 1));
+  }
   private draw() {
     this.svg?.remove(); this.svg = null; this.body.querySelector('table')?.remove(); this.body.querySelector('.plot-msg')?.remove(); this.tip.hidden = true;
     const s = this.spec;
@@ -52,7 +58,7 @@ export class Plot {
     }));
     this.foot.replaceChildren(rich(s.note ?? ''));
     if (this.table) return this.drawTable(s);
-    const W = Math.max(240, this.body.clientWidth || 400), H = Math.round((s.height ?? 230) * (innerWidth > 900 && innerHeight < 1000 ? 0.82 : 1)), g = (this.g = { ...this.g, w: W, h: H });
+    const W = Math.max(240, this.body.clientWidth || 400), H = this.height(s), g = (this.g = { ...this.g, w: W, h: H });
     const all: number[] = [], xs: number[] = [];
     for (const q of s.series) for (let i = 0; i < q.x.length; i++) { const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || (s.x && (x < s.x[0] || x > s.x[1])) || (s.xlog && x <= 0)) continue; xs.push(x); if (!s.ylog || y > 0) all.push(y); }
     if (!all.length) { this.spec = null; this.msg = '沒有可顯示的資料'; const t = s.title; this.draw(); this.head.replaceChildren(rich(t)); return; }
