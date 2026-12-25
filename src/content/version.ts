@@ -1,5 +1,6 @@
 /** 版次的唯一來源；新版加在最前面，並同步 package.json 的 version（tests/version.test.ts 會檢查） */
 export const RELEASES: { v: string; date: string; notes: string }[] = [
+  { v: '1.6.0', date: '2026-12-25', notes: '新增「電路」分頁：cascode LNA、differential pair、LC VCO、power amplifier，以及 CPO 用的 TIA 與 modulator driver。每個電路附電路圖、「目前最大的限制」排序與 base doping 取捨；元件可用本 App 的 1D solver 或 IHP SG13G2 官方 model。Velocity saturation 改為預設開啟，並新增 f_T 的三種比法。' },
   { v: '1.5.0', date: '2026-12-25', notes: '新增自發熱：以單一熱阻把功率與接面溫度耦合求解，可看到 T_j、固定 V_BE 的熱失控與固定 I_B 的負斜率。固定 I_B 的 output curve 改用較可靠的求根法，達不到目標 I_B 時標為未收斂。' },
   { v: '1.4.0', date: '2026-12-25', notes: '新增全螢幕：上方按鈕切換整頁，立體圖、圖表與教學等面板可各自「放大」，按 Esc 還原。手機可按「全螢幕」或加入主畫面，隱藏網址列。' },
   { v: '1.3.0', date: '2026-12-25', notes: '預設元件改為 IHP 先進 SiGe HBT（由發表的 SIMS 剖面換算，附來源與推估表）；新增 Collector 厚度、Subcollector doping 滑桿。修正 velocity saturation：不再把 abrupt junction 的 BGN 跳階當成電場。' },

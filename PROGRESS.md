@@ -1,16 +1,17 @@
 # 「電路」分頁進度
 
-中斷後從第一個未勾選的項目接續。原始需求的順序：先修正 → 小訊號核心與驗證 → LNA → 限制排序 → Differential pair → SG13G2 資料 → VCO → PA。
+全部完成（v1.6.0，尚未推送）。原始需求的順序：先修正 → 小訊號核心與驗證 → LNA → 限制排序 → Differential pair → SG13G2 資料 → VCO → PA → CPO（TIA、modulator driver）。不推送、不發布。
 
 - [x] 先修正：velocity saturation 預設開啟與警告、f_T 三種比法、縮小 3D
 - [x] 小訊號核心與驗證（`src/circuit/`：cplx、net、hbt、fromSolver、validation）
-- [ ] LNA 與電路分頁
-- [ ] 「目前最大的限制」排序、Base doping 取捨、元件 → 電路連動
-- [ ] Differential pair／CML
-- [ ] SG13G2 官方 model（ngspice 離線掃描 → JSON）
-- [ ] VCO
-- [ ] Power amplifier
-- [ ] 全部測試、build、瀏覽器檢查、README
+- [x] LNA 與電路分頁
+- [x] 「目前最大的限制」排序、Base doping 取捨、元件 → 電路連動
+- [x] Differential pair／CML
+- [x] SG13G2 官方 model（ngspice 離線掃描 → JSON）
+- [x] VCO
+- [x] Power amplifier
+- [x] CPO 用的 TIA 與 modulator driver（使用者追加；`src/circuit/cpo.ts`）
+- [x] 全部測試、build、瀏覽器檢查、README
 
 ## 決定與理由
 
@@ -18,3 +19,5 @@
 - C_π、C_μ 由 base 端 hole 電荷對 V_BE、V_CE 的小擾動取得。solver 頁的 f_T 固定 V_CB，不含 C_μ 項，因此比電路分頁略高（IHP 預設 420 對 383 GHz）。
 - Extrinsic C_BE、C_BC 接在 r_bx 與 r_bi 之間。若直接跨在外部端點，Mason's U 對它不敏感，會高估 f_max。
 - 電路分頁一律 300 K，不含自發熱。
+- SG13G2：`tools/sg13g2/gen.py` 重現。先重跑 PDK 內附的 DC、AC 測試，與官方參考輸出最大差 0.08%。Model 為 VBIC（Rev. 1.15）。
+- 計算核心 lna／diffpair／vco／pa／cpo／limits 與電路圖 diagrams 已寫好；介面是 `src/ui/circuit.ts`。

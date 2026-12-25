@@ -36,13 +36,14 @@ $env:PATH = "$PWD\.tools\node;$env:PATH"
 - 更新網站：跑過 `npm test` 與 `npm run build` 後，把新的 `dist/` 內容推送到 `gh-pages`。
 - `base` 為相對路徑，因此放在任何子路徑都可以執行。
 
-## 五個模式
+## 六個模式
 
 | 模式 | 內容 |
 |---|---|
 | 探索 | 調整參數與偏壓，看 3D 元件、位置圖（7 種）與電性圖（7 種） |
 | 比較 | 與「同 doping、無 Ge」或釘選元件對照，列出倍率與低注入解析式；Ge 形狀總表 |
 | 教學 | 9 步，從 NPN 符號到 Kirk effect |
+| 電路 | 六個電路的電路圖、指標、最大限制排序；元件來源可切換 |
 | 我的提問 | 讀教科書時問過的問題：教科書說法、推論（分開標示）、本 App 實算、一鍵重現 |
 | 驗證 | 在瀏覽器內執行與 Vitest 相同的驗證程式 |
 
@@ -108,6 +109,30 @@ IHP 預設、V_BE 0.85 V、V_CE 1.25 V：
 
 抽樣檢查：1,725 組隨機元件與偏壓（熱阻 100–20,000 K/W）0 組未收斂，168 組判為熱失控；其中 286 組另以逐溫度掃描比對，全部吻合。
 
+## 電路分頁（v1.6.0）
+
+這是概念與趨勢工具，不含 layout、transmission line、EM coupling、self-heating、大訊號與製程變異，不能用於 tape-out，也不能預測實際 IHP 電路表現。
+
+| 元件來源 | 內容 |
+|---|---|
+| A 我的 1D solver | g_m、β、V_A、C_π、C_μ、τ_F 由 solver 計算；extrinsic r_b、r_e、r_c 與寄生電容為輸入值（預設是教學假設） |
+| B IHP SG13G2 model | 官方 Open PDK 的 npn13G2（VBIC Rev. 1.15），以 ngspice-47 離線掃描 |
+| C SG13G3Cu | 只列公開規格，不計算電路 |
+
+- 電路：cascode LNA、differential pair／CML、cross-coupled LC VCO、單級 PA，以及 CPO 用的 shunt-feedback TIA 與差動 cascode modulator driver。
+- 小訊號：hybrid-π 加複數 nodal analysis。Noise 只含 r_b、r_e thermal 與 I_B、I_C shot，未考慮 base 與 collector noise 的高頻相關性，因此高頻 NF_min 偏高。
+- 沒有 breakdown 模型，BV_CEO 是輸入值。Leeson 的 noise factor 也是輸入值。TIA 與 driver 的頻寬需求以 0.7 × 資料率估算，沒有 eye diagram。
+- Photodetector、modulator、matching Q 等預設值沒有對應的實際產品，全部標為教學假設。
+
+SG13G2 資料來自 <https://github.com/IHP-GmbH/IHP-Open-PDK> commit `e73adb4045731ddec21634146d536380057f6a26` 的 `ihp-sg13g2/libs.tech/ngspice/models/sg13g2_hbt_mod.lib` 與 `cornerHBT.lib`，Apache License 2.0（副本在 `third_party/ihp-open-pdk/LICENSE`）。重現方式見 `tools/sg13g2/gen.py` 檔頭。
+
+- 重跑 PDK 內附的 DC、AC 測試，與官方參考輸出最大差 0.08%。
+- S-parameter、I_C、NF_min 插值對 ngspice 原始值（非格點）：最大差 0.87%，門檻 2%。
+- 電路計算使用等效 hybrid-π，與 ngspice Y-parameter（1–200 GHz）的 rms 差在 V_BE 0.84 V 約 2%，最高電流處 7.5%。原因是七個元件無法完全表示 VBIC 的分散 base 與 excess phase。
+- Peak f_T／f_max（V_CE 1.2 V）為 353／456 GHz；規格書典型值為 350／450 GHz。
+
+IHP 對 SG13G2 的 f_T／f_max 有兩種公開寫法，頁面兩者並列：350／450 GHz（MPW 價目頁、IEEE CASS 簡報第 4 頁）與 300／500 GHz（Process Specification Rev. 1.2 第 4 頁）。
+
 ## 係數與來源
 
 全部集中在 [`src/physics/constants.ts`](src/physics/constants.ts)，每項附單位與來源，網頁底部「係數與來源」也會列出。
@@ -139,7 +164,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 ## 驗證結果
 
-2026-12-25 於 Windows 11、Node 24.24.0 執行。`npm test`：9 個檔案、56 項測試全數通過。
+2026-12-25 於 Windows 11、Node 24.24.0 執行。`npm test`：11 個檔案、70 項測試全數通過。
 
 | 檢查 | Preset A | Preset B | Preset C | 門檻 |
 |---|---|---|---|---|
@@ -191,6 +216,9 @@ SiGe 對 Si（Preset A 對 B，V_BE 0.65 V、V_CE 1.65 V）：
 ```
 src/physics/   係數、參數、材料模型
 src/solver/    網格、線性求解、drift-diffusion、參數萃取、驗證
+src/circuit/   小訊號、六個電路、限制排序、SG13G2 插值
+src/data/      SG13G2 掃描結果（JSON）
+tools/sg13g2/  重現 SG13G2 資料的腳本
 src/worker/    Web Worker 與通訊（過期計算會取消）
 src/charts/    SVG 圖表與 CSV
 src/three/     3D 場景
