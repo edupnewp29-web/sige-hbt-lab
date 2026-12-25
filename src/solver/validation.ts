@@ -2,10 +2,11 @@ import { Vt, ni0 } from '../physics/constants';
 import { power, solveAt, solveOp, T_AMB, T_MAX, type Op } from './thermal';
 import { PRESET_A, PRESET_B, PRESET_C, PRESET_IHP, type DeviceParams } from '../physics/params';
 import { Device, type State } from './device';
+import { CIRCUIT_VALIDATIONS } from '../circuit/validation';
 import { analyticRatios, baseSheet, baseTransit, earlyVoltage, interp, kroemerIc, neutralBase, smallSignal } from './extract';
 
 export interface Check {
-  id: string; group: '基本' | 'SiGe 對 Si' | '交叉檢查'; name: string;
+  id: string; group: '基本' | 'SiGe 對 Si' | '交叉檢查' | '電路'; name: string;
   value: string; target: string; error?: string; pass: boolean;
   /** 只報告、不設門檻 */ info?: boolean;
   /** 未達原訂門檻，但有物理依據說明（不算通過） */ deviation?: boolean; note?: string;
@@ -167,5 +168,6 @@ export const VALIDATIONS: { id: string; title: string; run: Fn }[] = [
       { id: 'th-beta', group: 'SiGe 對 Si', name: '300 → 350 K 的 β 倍率：SiGe（A）下降，且低於 Si（B）', value: `SiGe ×${bs.toFixed(3)}、Si ×${bi.toFixed(3)}`, target: 'SiGe < 1 且 < Si', pass: bs < 1 && bs < bi, note: 'SiGe 的 β 含 exp(ΔEg/kT)，溫度上升時這一項變小。Si 的趨勢取決於 emitter 與 base 的 BGN 差。' },
     ];
   } },
+  ...CIRCUIT_VALIDATIONS,
 ];
 export function runAllValidations(): Check[] { return VALIDATIONS.flatMap((v) => v.run()); }

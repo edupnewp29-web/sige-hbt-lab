@@ -1,4 +1,4 @@
-import { AREA, Vt, q } from '../physics/constants';
+import { AREA, COEF, Vt, q } from '../physics/constants';
 import { bgn } from '../physics/material';
 import type { Bias } from '../physics/params';
 import type { Device, State } from './device';
@@ -119,6 +119,8 @@ export function pointMetrics(d: Device, s: State): PointMetrics {
   };
 }
 
+/** I_C 相對於 q·v_sat·N_C·A 的比例；接近 1 時 collector 內的載子必須以飽和速度移動，低電場 mobility 不再成立 */
+export const vsatRatio = (ic: number, Nc: number) => ic / (q * COEF.vsatN.value * Nc * AREA);
 /** 解析倍率；u→0 用級數 */
 export function analyticRatios(dE0: number, dEw: number) {
   const u = (dEw - dE0) / Vt;

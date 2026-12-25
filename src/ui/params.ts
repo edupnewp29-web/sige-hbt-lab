@@ -5,11 +5,11 @@ import { chips, h, rich } from './dom';
 import { GeEditor } from './geEditor';
 interface Ctl { set(v: number): void }
 export class ParamPanel {
-  readonly el = h('div', { class: 'params' }); private ctl = new Map<string, Ctl>(); private chk = new Map<string, HTMLInputElement>(); private ge: GeEditor; private strain = h('div', { class: 'strain' }); private extra = h('div', { class: 'strain caution', role: 'note' }); private shape = h('div'); private pre = h('div'); private ihp = h('p', { class: 'hint' }, `${IHP_NOTE}來源見頁尾。`);
+  readonly el = h('div', { class: 'params' }); private ctl = new Map<string, Ctl>(); private chk = new Map<string, HTMLInputElement>(); private ge: GeEditor; private strain = h('div', { class: 'strain' }); private extra = h('div', { class: 'strain caution', role: 'note' }); private shape = h('div'); private pre = h('div'); private vs = h('div', { class: 'strain', role: 'note' }); private ihp = h('p', { class: 'hint' }, `${IHP_NOTE}來源見頁尾。`);
   constructor(private on: (p: Partial<DeviceParams>) => void, onBias: (b: Partial<Bias>) => void, private onPreset: (k: PresetKey) => void) {
     this.ge = new GeEditor(on);
     const P = (k: keyof DeviceParams) => (v: number) => on({ [k]: v });
-    this.el.append(this.pre, this.ihp,
+    this.el.append(this.pre, this.ihp, this.vs,
       this.group('偏壓', true, this.slider('vbe', 'V_BE', 'V', 0, 1, 0.005, (v) => onBias({ vbe: v }), 3), this.slider('vce', 'V_CE', 'V', 0, 3, 0.05, (v) => onBias({ vce: v }), 2)),
       this.group('自發熱', true, this.check('selfHeat', '開啟自發熱（self-heating）'), this.slider('rth', '熱阻 R_th', 'K/W', 100, 20000, 0, P('rth')), h('p', { class: 'hint' }, rich('T_j = 300 K + R_th × 輸入功率，整個元件均溫。預設 3200 K/W 為文獻中 IHP SG13G2 的值；面積不同時熱阻也不同。'))),
       this.group('Ge profile', true, this.shape, this.ge.el, this.extra, this.strain, this.slider('geE', 'Emitter 側 Ge', '%', 0, GE_MAX * 100, 0.5, (v) => on({ geE: v / 100, geShape: 'trapezoidal' }), 1), this.slider('geC', 'Collector 側 Ge', '%', 0, GE_MAX * 100, 0.5, (v) => on({ geC: v / 100, geShape: 'trapezoidal' }), 1), this.slider('geRamp', '邊緣 ramp 寬度', 'nm', 1, 30, 1, P('geRamp')), this.slider('geOffE', '起點相對 E-B junction', 'nm', -20, 40, 1, P('geOffE')), this.slider('geOffC', '終點相對 C-B junction', 'nm', -40, 80, 1, P('geOffC'))),
@@ -28,6 +28,7 @@ export class ParamPanel {
     return h('label', { class: 'row' }, h('span', { class: 'nm' }, rich(name)), h('span', { class: 'val' }, n, h('em', {}, unit)), r);
   }
   private check(k: 'bgn' | 'vsat' | 'geMob' | 'geDos' | 'geEps' | 'selfHeat', name: string) { const c = h('input', { type: 'checkbox', onchange: () => this.on({ [k]: c.checked }) }); this.chk.set(k, c); return h('label', { class: 'chk' }, c, name); }
+  vsatNote(t: string, bad: boolean) { this.vs.hidden = !t; this.vs.className = `strain ${bad ? 'relax' : 'caution'}`; this.vs.replaceChildren(rich(t)); }
   set(p: DeviceParams, b: Bias, preset: string) {
     this.cur = p; const v: Record<string, number> = { ...(p as unknown as Record<string, number>), vbe: b.vbe, vce: b.vce, geE: p.geE * 100, geC: p.geC * 100 };
     for (const [k, c] of this.ctl) c.set(v[k]); for (const [k, c] of this.chk) c.checked = !!(p as unknown as Record<string, boolean>)[k];

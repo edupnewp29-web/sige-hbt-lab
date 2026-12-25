@@ -1,7 +1,7 @@
 import { EL_CHARTS, POS_CHARTS, elSpec, posSpec, toCsv, type ElCtx, type ElKey, type PosKey } from '../charts/defs';
 import { Plot } from '../charts/plot';
 import { COEF } from '../physics/constants';
-import { DEFAULT_BIAS, DEFAULT_PRESET, PRESETS, noGe, type Bias, type DeviceParams, type PresetKey } from '../physics/params';
+import { BASELINES, DEFAULT_BIAS, DEFAULT_PRESET, PRESETS, VSAT_WARN, noGe, type Bias, type DeviceParams, type PresetKey } from '../physics/params';
 import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
 import { IHP_NOTE, IHP_ROWS, IHP_SPEC } from '../content/ihp';
 import { maxButton, pageButton, restore } from './fullscreen';
@@ -11,6 +11,7 @@ import { Scene3D } from '../three/scene';
 import { SolverClient } from '../worker/client';
 import { chips, eng, h, rich, store } from './dom';
 import { CompareView, QaView, TeachView, ValidateView } from './modes';
+import { vsatRatio } from '../solver/extract';
 import { Panel } from './panel';
 import { ParamPanel } from './params';
 
@@ -69,8 +70,9 @@ export class App {
   private applyPreset(k: PresetKey) { if (k === DEFAULT_PRESET) this.bias = { ...DEFAULT_BIAS }; this.p = { ...PRESETS[k] }; this.preset = k; this.solve(); }
   private set(d: { p?: Partial<DeviceParams>; bias?: Partial<Bias> }) { if (d.p) { this.p = { ...this.p, ...d.p }; this.preset = ''; } if (d.bias) this.bias = { ...this.bias, ...d.bias }; this.solve(); }
   private action(a: Action) { restore();
-    if (a.preset) { this.p = { ...PRESETS[a.preset] }; this.preset = a.p ? '' : a.preset; } if (a.p) this.p = { ...this.p, ...a.p }; if (a.bias) this.bias = { ...this.bias, ...a.bias };
-    if (a.ref === 'cold') { this.refP = null; this.refName = COLD; } else if (a.ref === 'si' || !a.ref) { this.refP = null; this.refName = 'Si BJT'; } else { this.refP = { ...PRESETS[a.ref.preset ?? 'A'], ...a.ref.p }; this.refName = a.ref.name; }
+    // 教學與提問的數字以 BASELINES 為條件；重現時沿用，介面 preset 則預設開啟 velocity saturation
+    if (a.preset) { this.p = { ...BASELINES[a.preset] }; this.preset = a.p || a.preset !== 'IHP' ? '' : a.preset; } if (a.p) this.p = { ...this.p, ...a.p }; if (a.bias) this.bias = { ...this.bias, ...a.bias };
+    if (a.ref === 'cold') { this.refP = null; this.refName = COLD; } else if (a.ref === 'si' || !a.ref) { this.refP = null; this.refName = 'Si BJT'; } else { this.refP = { ...BASELINES[a.ref.preset ?? 'A'], ...a.ref.p }; this.refName = a.ref.name; }
     this.overlay = !!a.ref; if (a.pos) this.pos = a.pos; if (a.el) this.el = a.el; if (a.zoom) this.zoom = a.zoom; if (a.out) this.out = a.out; this.norm = !!a.norm;
     this.drawChips(); this.solve();
   }
@@ -91,13 +93,13 @@ export class App {
   private vcb() { return Math.max(0, Math.round((this.bias.vce - this.bias.vbe) * 100) / 100); }
   private sweeps() {
     this.elPlot.busy(true);
-    this.solver.send({ ch: 'gummel', p: this.p, ref: this.refParams(), vcb: this.vcb() }, (r) => { this.g = r.gummel ?? null; if (r.done || r.error) this.csvBtn.disabled = false; if (this.el !== 'output') { if (r.done) this.elPlot.busy(false); this.drawEl(); } });
+    this.solver.send({ ch: 'gummel', p: this.p, ref: this.refParams(), vcb: this.vcb() }, (r) => { this.g = r.gummel ?? null; if (r.done || r.error) this.csvBtn.disabled = false; this.cmp.setSweep(r.done ? this.g : null, this.vcb()); if (this.el !== 'output') { if (r.done) this.elPlot.busy(false); this.drawEl(); } });
     if (this.el === 'output') this.sendOutput(); else this.o = null;
   }
   private sendOutput() { this.o = null; this.elPlot.busy(true); this.solver.send({ ch: 'output', p: this.p, ref: this.refParams(), bias: this.bias, mode: this.out }, (r) => { this.o = r.output ?? { dev: [], ref: [] }; if (this.el === 'output') { this.elPlot.busy(false); this.drawEl(); } }); }
 
   private drawAll() { if (this.pt) { this.draw3d(); this.cmp.set(this.pt.dev, this.pt.ref, this.refName); } this.drawPos(); this.drawEl(); this.drawMetrics(); }
-  private draw3d() { if (this.pt) this.scene.set(this.pt.dev, this.mode === 'compare' ? this.pt.ref : null, ['目前元件', this.refName], document.documentElement.dataset.theme === 'dark'); }
+  private draw3d() { this.scene.compact = this.mode !== 'explore'; if (this.pt) this.scene.set(this.pt.dev, this.mode === 'compare' ? this.pt.ref : null, ['目前元件', this.refName], document.documentElement.dataset.theme === 'dark'); }
   private drawPos() {
     const t = POS_CHARTS.find((c) => c[0] === this.pos)![1]; if (!this.pt) return this.posPlot.message(t, '計算中…');
     const struct = this.pos === 'ge' || this.pos === 'dop';
@@ -116,7 +118,9 @@ export class App {
   private drawMetrics() {
     const d = this.pt?.dev; if (!d) return; const m = d.metrics, it: [string, string][] = d.ok ? [['I_C', eng(m.ic, 'A')], ['I_B', eng(m.ib, 'A')], ['β', isFinite(m.beta) ? m.beta.toPrecision(3) : '—'], ['V_A', eng(m.va, 'V')], ['τ_B', eng(m.tauB, 's')], ['f_T', eng(m.fT, 'Hz')], ['R_B,sheet', `${eng(m.rbs, 'Ω')}/□`]] : [['狀態', d.runaway ? '熱失控' : '未收斂']];
     if (d.ok && this.p.selfHeat) it.push(['T_j', `${m.tj.toFixed(1)} K`], ['P', eng(m.pow, 'W')]);
-    this.metrics.replaceChildren(...it.map(([k, v]) => h('div', {}, h('span', {}, rich(k)), h('b', {}, v))));
+    const vr = vsatRatio(m.ic, this.p.Nc);
+    this.params.vsatNote(this.p.vsat ? '' : d.ok && vr > VSAT_WARN ? `⚠ Velocity saturation 已關閉，但 I_C 已達 q·v_sat·N_C 的 ${(vr * 100).toFixed(0)}%。這個電流下 mobility 模型會高估速度，I_C、β 與 f_T 不可信，請開啟。` : '△ Velocity saturation 已關閉（教學與提問的範例沿用這個條件）。低電流時影響不大，高電流時請開啟。', !this.p.vsat && d.ok && vr > VSAT_WARN);
+    this.metrics.replaceChildren(...it.map(([k, v]) => h('div', {}, h('span', {}, rich(k)), h('b', {}, v))), ...(!this.p.vsat && d.ok && vr > VSAT_WARN ? [h('div', { class: 'warnbox' }, '⚠ 電流過高，請開啟 velocity saturation')] : []));
   }
   private drawLook() {
     const L = this.scene.look, t = (k: keyof typeof L, n: string) => h('button', { class: L[k] ? 'on' : '', 'aria-pressed': String(L[k]), onclick: () => { L[k] = !L[k]; this.scene.refresh(); this.drawLook(); } }, n);

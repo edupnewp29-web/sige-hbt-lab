@@ -44,7 +44,12 @@ export const PRESET_C: DeviceParams = {
   ...PRESET_B, Ne: 1e19, We: 300, NbE: 1e17, NbC: 1e17, Wb: 300, Nc: 1e16, Wc: 1000,
 };
 export type PresetKey = 'IHP' | 'A' | 'B' | 'C';
-export const PRESETS: Record<PresetKey, DeviceParams> = { IHP: PRESET_IHP, A: PRESET_A, B: PRESET_B, C: PRESET_C };
+/** 低電場基準：驗證、「我的提問」與教學文字中的數值都以此為條件（A、B、C 關閉 velocity saturation） */
+export const BASELINES: Record<PresetKey, DeviceParams> = { IHP: PRESET_IHP, A: PRESET_A, B: PRESET_B, C: PRESET_C };
+/** 介面上的 preset：velocity saturation 一律預設開啟 */
+export const PRESETS: Record<PresetKey, DeviceParams> = { IHP: PRESET_IHP, A: { ...PRESET_A, vsat: true }, B: { ...PRESET_B, vsat: true }, C: { ...PRESET_C, vsat: true } };
+/** velocity saturation 關閉時，電流密度達 q·v_sat·N_C 的多少比例開始警告（本專案設定） */
+export const VSAT_WARN = 0.3;
 export const noGe = (p: DeviceParams): DeviceParams => ({ ...p, geShape: 'none', geE: 0, geC: 0 });
 /** 開啟頁面與按「重設」時的元件與偏壓 */
 export const DEFAULT_PRESET: PresetKey = 'IHP';

@@ -71,6 +71,7 @@ export class Scene3D {
   private r!: THREE.WebGLRenderer; private s = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(36, 1, 0.1, 200); private ctl!: OrbitControls; private a = new DeviceView(); private b = new DeviceView();
   private labels = document.createElement('div'); private pool: HTMLElement[] = []; private data: { dev: PointResult; ref: PointResult | null; names: [string, string] } | null = null; private dark = false; private t0 = 0; private vis = true; private home = true;
   readonly ok: boolean;
+  /** 比較、教學等模式的矮版面：兩個元件左右並排 */ compact = false; private side = false;
   constructor(private host: HTMLElement, onHover: (x: number | null) => void) {
     try { this.r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); this.ok = true; } catch { this.ok = false; host.insertAdjacentHTML('beforeend', '<p class="nogl">此瀏覽器無法啟用 WebGL，3D 元件不顯示；其餘圖表與計算不受影響。</p>'); return; }
     this.r.setPixelRatio(Math.min(2, devicePixelRatio)); host.append(this.r.domElement, this.labels); this.labels.className = 'labels3d'; this.r.domElement.setAttribute('aria-label', '3D 元件，可拖曳旋轉、滾輪或雙指縮放');
@@ -80,29 +81,31 @@ export class Scene3D {
     new ResizeObserver(() => this.size()).observe(host); new IntersectionObserver((e) => (this.vis = e[0].isIntersecting)).observe(host);
     const ray = new THREE.Raycaster(), v = new THREE.Vector2(); let down = false;
     this.r.domElement.addEventListener('pointerdown', () => (down = true)); addEventListener('pointerup', () => (down = false));
-    this.r.domElement.addEventListener('pointermove', (e) => { if (down) return; const q = this.r.domElement.getBoundingClientRect(); v.set(((e.clientX - q.left) / q.width) * 2 - 1, 1 - ((e.clientY - q.top) / q.height) * 2); ray.setFromCamera(v, this.cam); const h = ray.intersectObjects(this.a.hit)[0]; onHover(h ? this.a.map.inv(h.point.x) : null); });
+    this.r.domElement.addEventListener('pointermove', (e) => { if (down) return; const q = this.r.domElement.getBoundingClientRect(); v.set(((e.clientX - q.left) / q.width) * 2 - 1, 1 - ((e.clientY - q.top) / q.height) * 2); ray.setFromCamera(v, this.cam); const h = ray.intersectObjects(this.a.hit)[0]; onHover(h ? this.a.map.inv(h.point.x - this.a.g.position.x) : null); });
     this.r.domElement.addEventListener('pointerleave', () => onHover(null));
     this.reset(); requestAnimationFrame((t) => this.loop(t));
   }
   reset() { if (!this.ok) return; this.home = true; this.size(); }
   private size() {
     const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
-    if (this.home) { const two = this.b.g.visible, k = Math.max((two ? 16 : 14.2) / (2 * Math.tan((18 * Math.PI) / 180) * this.cam.aspect), two ? 24 : 12.6); this.cam.position.set(k * 0.3, k * 0.42, k * 0.9); this.ctl.target.set(0, two ? 0.9 : 1.0, 0); this.ctl.update(); }
+    if (this.home) { const two = this.b.g.visible, sd = two && this.side, k = Math.max((sd ? 31 : two ? 16 : 14.2) / (2 * Math.tan((18 * Math.PI) / 180) * this.cam.aspect), two && !sd ? 24 : 12.6); this.cam.position.set(sd ? 0 : k * 0.3, k * (sd ? 0.35 : 0.42), k * 0.9); this.ctl.target.set(0, sd ? 0.35 : two ? 0.9 : 1.0, 0); this.ctl.update(); }
   }
   set(dev: PointResult, ref: PointResult | null, names: [string, string], dark: boolean) { this.data = { dev, ref, names }; this.dark = dark; this.refresh(); }
   refresh() {
-    if (!this.ok || !this.data) return; const { dev, ref } = this.data, was = this.b.g.visible;
+    if (!this.ok || !this.data) return; const { dev, ref } = this.data, was = this.b.g.visible, ws = this.side; this.side = this.compact && this.host.clientWidth > 1.5 * this.host.clientHeight;
     this.a.update(dev, this.look, this.dark); this.b.g.visible = !!ref; if (ref) this.b.update(ref, this.look, this.dark);
-    this.a.g.position.y = ref ? 2.5 : 0; this.b.g.position.y = -3.3; if (was !== !!ref && this.home) this.size();
+    const sd = !!ref && this.side; this.a.g.position.set(sd ? -7.6 : 0, ref && !sd ? 2.5 : 0, 0); this.b.g.position.set(sd ? 7.6 : 0, sd ? 0 : -3.3, 0); if ((was !== !!ref || ws !== this.side) && this.home) this.size();
   }
   cursor(x: number | null) { if (this.ok) { this.a.cursor(x); this.b.cursor(x); } }
   private loop(t: number) {
     requestAnimationFrame((u) => this.loop(u)); const dt = Math.min(0.05, (t - this.t0) / 1000); this.t0 = t; if (!this.vis || document.hidden) return;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches; this.a.tick(still ? 0 : dt); if (this.b.g.visible) this.b.tick(still ? 0 : dt);
     this.ctl.update(); this.r.render(this.s, this.cam);
-    const L: [string, THREE.Vector3][] = [...this.a.anchors()]; if (this.b.g.visible && this.data) { L.push(...this.b.anchors()); L.push([this.data.names[0], new THREE.Vector3(4.6, 2.5 + 2.6, 0)], [this.data.names[1], new THREE.Vector3(4.6, -3.3 + 2.6, 0)]); }
+    const L: [string, THREE.Vector3][] = [...this.a.anchors()]; if (this.b.g.visible && this.data) { L.push(...this.b.anchors()); const at = (v: DeviceView) => (this.side ? new THREE.Vector3(v.g.position.x, -2.5, 1.3) : new THREE.Vector3(4.6, v.g.position.y + 2.6, 0)); L.push([this.data.names[0], at(this.a)], [this.data.names[1], at(this.b)]); }
     const w = this.host.clientWidth, h = this.host.clientHeight;
     while (this.pool.length < L.length) { const e = document.createElement('span'); this.labels.append(e); this.pool.push(e); }
-    this.pool.forEach((e, i) => { const l = L[i]; e.hidden = !l; if (!l) return; if (e.textContent !== l[0]) e.textContent = l[0]; e.className = i >= 10 ? 'dev' : ''; const p = l[1].clone().project(this.cam); e.style.transform = `translate(-50%,-50%) translate(${(((p.x + 1) / 2) * w).toFixed(1)}px,${(((1 - p.y) / 2) * h).toFixed(1)}px)`; });
+    // 元件名稱先放，其餘標籤若與已放置的重疊就不顯示
+    const placed: [number, number, number, number][] = [];
+    [...this.pool.keys()].sort((a, b) => Number(b >= 10) - Number(a >= 10)).forEach((i) => { const e = this.pool[i], l = L[i]; e.hidden = !l; if (!l) return; if (e.textContent !== l[0]) e.textContent = l[0]; e.className = i >= 10 ? 'dev' : ''; const p = l[1].clone().project(this.cam); const X = ((p.x + 1) / 2) * w, Y = ((1 - p.y) / 2) * h, bw = e.offsetWidth / 2, bh = e.offsetHeight / 2; e.style.transform = `translate(-50%,-50%) translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`; const hit = placed.some((q) => Math.abs(q[0] - X) < q[2] + bw && Math.abs(q[1] - Y) < q[3] + bh - 2); e.style.visibility = hit ? 'hidden' : ''; if (!hit) placed.push([X, Y, bw, bh]); });
   }
 }

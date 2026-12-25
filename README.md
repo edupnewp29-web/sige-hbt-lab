@@ -131,7 +131,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 - Preset C 也加上與 A、B 相同的 100 nm n⁺ subcollector。
 - 由上述 E_g、N_c、N_v 算得 n_i 約 1.07e10 cm⁻³；Sze 列的實驗值為 9.65e9 cm⁻³。為了自洽，採計算值。
-- Velocity saturation 在 IHP 預設中開啟，在 A、B、C 中關閉；開啟後才會看到以 v_sat 決定的 Kirk effect。驅動電場取靜電場加 Ge 漸變電場，不含 abrupt junction 的 BGN 跳階（v1.3.0 修正；先前會產生非物理阻力，使 IHP 預設的網格誤差達 11.5%）。
+- Velocity saturation 在所有介面 preset 中預設開啟（v1.6.0 起）；關閉且 I_C 超過 q·v_sat·N_C 的 30% 時顯示警告。測試、驗證與「我的提問」的 A、B、C 數值以關閉為條件（`BASELINES`），按範例按鈕時會沿用並提示。驅動電場取靜電場加 Ge 漸變電場，不含 abrupt junction 的 BGN 跳階（v1.3.0 修正；先前會產生非物理阻力，使 IHP 預設的網格誤差達 11.5%）。
 - 面積固定 1 µm²，沒有任何 extrinsic 電阻與電容，因此 f_T 會高於實際元件。
 - Doping 高於約 1e19 cm⁻³ 時，Boltzmann statistics 只是近似。
 - Strain 警告只適合判斷量級。

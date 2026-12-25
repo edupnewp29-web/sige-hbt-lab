@@ -43,3 +43,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area
 .howto{max-width:22rem;border:1px solid var(--line);border-radius:12px;background:var(--pl);color:var(--ink);padding:1rem 1.2rem}.howto::backdrop{background:rgba(0,0,0,.5)}.howto ol{padding-left:1.3rem}
 @media(max-width:900px){.tools .fs{order:-1;background:var(--accbg);border-color:var(--acc);color:var(--acc)}.max.stagebox{height:auto}.panel-right.max .p-body{overflow:auto}.panel-right.max .slides{display:block}}
 .max .p-head [aria-expanded]{display:none}
+@media(min-width:901px){[data-mode=compare] .stagebox:not(.max),[data-mode=teach] .stagebox:not(.max),[data-mode=qa] .stagebox:not(.max),[data-mode=validate] .stagebox:not(.max){flex:0 0 clamp(210px,27vh,280px);min-height:210px}}
+[data-mode=compare] .look .hint,[data-mode=teach] .look .hint,[data-mode=qa] .look .hint,[data-mode=validate] .look .hint{display:none}[data-mode=compare] .stage,[data-mode=teach] .stage,[data-mode=qa] .stage,[data-mode=validate] .stage{inset:2.2rem 0 2.3rem}
+@media(max-width:900px){[data-mode=compare] .stagebox:not(.max),[data-mode=teach] .stagebox:not(.max),[data-mode=qa] .stagebox:not(.max),[data-mode=validate] .stagebox:not(.max){height:270px}}
+.metrics .warnbox{color:var(--bad);border-color:var(--bad);font-weight:600}
