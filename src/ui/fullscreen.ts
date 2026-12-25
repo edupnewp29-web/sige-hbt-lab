@@ -25,12 +25,12 @@ export function maxButton(el: () => HTMLElement, name: string, before?: () => vo
 const installed = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || (navigator as { standalone?: boolean }).standalone === true;
 /** 不支援 Fullscreen API 的瀏覽器（主要是 iPhone）：說明如何加入主畫面 */
 function howTo() {
-  const d = h('dialog', { class: 'howto', 'aria-label': '手機全螢幕' }, h('h2', {}, '在 iPhone 上全螢幕'), h('p', {}, '這個瀏覽器不允許網頁直接全螢幕。加入主畫面後，從圖示開啟就沒有網址列：'),
-    h('ol', {}, h('li', {}, '用 Safari 開啟本頁，點「分享」'), h('li', {}, '選「加入主畫面」，再點「加入」'), h('li', {}, '從主畫面的「SiGe HBT」圖示開啟')), h('button', { onclick: () => d.close() }, '知道了')) as HTMLDialogElement;
+  const d = h('dialog', { class: 'howto', 'aria-label': '手機全螢幕' }, h('h2', {}, '這個瀏覽器無法直接全螢幕'), h('p', {}, 'iPhone：加入主畫面後，從圖示開啟就沒有網址列。'),
+    h('ol', {}, h('li', {}, '用 Safari 開啟本頁，點「分享」'), h('li', {}, '選「加入主畫面」，再點「加入」'), h('li', {}, '從主畫面的「SiGe HBT」圖示開啟')), h('p', {}, 'Android：請改用 Chrome 開啟本頁，再按「全螢幕」。LINE 等 App 內建的瀏覽器可能不支援。'), h('button', { onclick: () => d.close() }, '知道了')) as HTMLDialogElement;
   d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal();
 }
 export function pageButton(): HTMLButtonElement {
-  const btn: HTMLButtonElement = h('button', { onclick: () => { if (!can()) howTo(); else if (document.fullscreenElement) leave(); else void enter(); }, class: 'fs' }, '全螢幕');
+  const btn: HTMLButtonElement = h('button', { onclick: () => { if (!can()) howTo(); else if (document.fullscreenElement) leave(); else void enter().then((ok) => { if (!ok) howTo(); }); }, class: 'fs' }, '全螢幕');
   btn.hidden = installed();
   document.addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; btn.textContent = on ? '離開全螢幕' : '全螢幕'; if (!on) restore(); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') restore(); });
