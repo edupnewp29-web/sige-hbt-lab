@@ -1,4 +1,4 @@
-import { abs, c } from './cplx';
+import { abs, c, inv } from './cplx';
 import { masonU, Net, noiseParams, QE, stability, type Node } from './net';
 /** 整個元件（非單位面積）的 hybrid-π 與 noise 所需電流；SI 單位 */
 export interface Hbt {
@@ -6,7 +6,7 @@ export interface Hbt {
   /** cpi = cje + gm·tauF */
   cpi: number; cje: number; tauF: number; cmu: number;
   rbi: number; rbx: number; re: number; rc: number; T: number;
-  /** 寄生電容：接在 r_bx 與 r_bi 之間的節點，因此會經由 r_bx 充電 */ cbex: number; ccbx: number; ccs: number;
+  /** 寄生電容：接在 r_bx 與 r_bi 之間的節點，因此會經由 r_bx 充電 */ cbex: number; ccbx: number; ccs: number; /** 與 ccs 串聯的基板電阻 */ rsub?: number;
 }
 export const rb = (h: Hbt) => h.rbi + h.rbx;
 export const cpiTot = (h: Hbt) => h.cpi + h.cbex;
@@ -17,7 +17,7 @@ export function stamp(n: Net, h: Hbt, B: Node, C: Node, E: Node, tag = 'Q1') {
   // noise 依規格只含 r_b、r_e 的 thermal noise 與 I_B、I_C 的 shot noise；r_c 不計
   const bx = mk(B, h.rbx, h.T, 'r_b'), b = mk(bx, h.rbi, h.T, 'r_b'), e = mk(E, h.re, h.T, 'r_e'), cc = mk(C, h.rc, 0, 'r_c');
   n.y(b, e, c(h.gpi, n.w * h.cpi)); n.y(b, cc, c(0, n.w * h.cmu)); n.y(cc, e, c(h.go)); n.gm(cc, e, b, e, h.gm);
-  if (h.cbex) n.c(bx, E, h.cbex); if (h.ccbx) n.c(bx, C, h.ccbx); if (h.ccs) n.c(C, 0, h.ccs);
+  if (h.cbex) n.c(bx, E, h.cbex); if (h.ccbx) n.c(bx, C, h.ccbx); if (h.ccs) n.y(C, 0, inv(c(h.rsub ?? 0, -1 / (n.w * h.ccs))));
   n.inoise(b, e, 2 * QE * h.ib, `${tag} I_B`); n.inoise(cc, e, 2 * QE * h.ic, `${tag} I_C`);
 }
 export function ce(h: Hbt, f: number) { const n = new Net(f), B = n.node(), C = n.node(); stamp(n, h, B, C, 0); return n.twoPort(1, 2); }
@@ -39,4 +39,4 @@ export const fmax = (h: Hbt) => extrap((f) => masonU(ce(h, f).Y));
 export const fmaxApprox = (h: Hbt, ft = fT(h).f) => Math.sqrt(ft / (8 * Math.PI * (rb(h) * h.cmu + h.rbx * h.ccbx)));
 export function at(h: Hbt, f: number) { const t = ce(h, f), s = stability(t.Y); return { ...t, ...s, U: masonU(t.Y), h21: abs(t.Y[1][0]) / abs(t.Y[0][0]), noise: noiseParams(t) }; }
 /** 等比例並聯 m 個元件 */
-export function parallel(h: Hbt, m: number): Hbt { return { ...h, ic: h.ic * m, ib: h.ib * m, gm: h.gm * m, gpi: h.gpi * m, go: h.go * m, cpi: h.cpi * m, cje: h.cje * m, cmu: h.cmu * m, rbi: h.rbi / m, rbx: h.rbx / m, re: h.re / m, rc: h.rc / m, cbex: h.cbex * m, ccbx: h.ccbx * m, ccs: h.ccs * m }; }
+export function parallel(h: Hbt, m: number): Hbt { return { ...h, ic: h.ic * m, ib: h.ib * m, gm: h.gm * m, gpi: h.gpi * m, go: h.go * m, cpi: h.cpi * m, cje: h.cje * m, cmu: h.cmu * m, rbi: h.rbi / m, rbx: h.rbx / m, re: h.re / m, rc: h.rc / m, cbex: h.cbex * m, ccbx: h.ccbx * m, ccs: h.ccs * m, rsub: h.rsub && h.rsub / m }; }

@@ -2,7 +2,12 @@ import { PRESETS, type Bias, type DeviceParams } from '../physics/params';
 import type { Check } from '../solver/validation';
 import { abs, add, c, conj, mul, scale, sub } from './cplx';
 import { GEO, solveFor, toHbt } from './fromSolver';
-import { fmax, fmaxApprox, fT, rb, stamp, type Hbt } from './hbt';
+import { fmax, fmaxApprox, fT, parallel, rb, stamp, type Hbt } from './hbt';
+import { diffDC } from './diffpair';
+import { PA0, pa } from './pa';
+import { DRV0, driver, drvTail, TIA0, tiaZ, tiaZ0 } from './cpo';
+import { pairY, vco, VCO0 } from './vco';
+import { SG, sgHbt, sgNfmin, sgS } from './sg13g2';
 import { KB, Net, nfAt, noiseParams, QE, T0 } from './net';
 const pct = (v: number, d = 2) => `${(v * 100).toFixed(d)}%`, ex = (v: number, d = 1) => v.toExponential(d), rel = (a: number, b: number) => Math.abs(a / b - 1), g = '電路' as const;
 /** 固定種子的亂數，讓每次驗證都相同 */
@@ -47,4 +52,19 @@ export const CIRCUIT_VALIDATIONS: { id: string; title: string; run: () => Check[
       { id: 'c-nflf', group: g, name: '低頻 noise factor 對手推式（r_b thermal、I_B 與 I_C shot）', value: F.toFixed(5), target: `${t.toFixed(5)} ± 0.1%`, error: pct(rel(F, t), 4), pass: rel(F, t) < 1e-3 },
     ];
   } },
+  { id: 'c-tanh', title: '電路：Differential pair', run: () => {
+    const h = { ...bare(models()[1][1]), gm: 0 }, vt = (KB * h.T) / QE; h.gm = h.ic / vt; let d = 0; const a = h.ic / h.ib / (h.ic / h.ib + 1); for (let v = -0.2; v <= 0.2001; v += 0.01) { const r = diffDC(h, v); d = Math.max(d, Math.abs((r.i1 - r.i2) / (2 * h.ic) - Math.tanh(v / (2 * vt)))); }
+    return [{ id: 'c-tanh', group: g, name: '理想元件（n = 1、無電阻）的 ΔI_C/(α·I_tail) 對 tanh(V_id/2V_T)，±200 mV', value: `最大差 ${ex(d)}（α = ${a.toFixed(4)}）`, target: '< 1e-6', pass: d < 1e-6 }];
+  } },
+  { id: 'c-tia', title: '電路：TIA 低頻 transimpedance', run: () => models().slice(0, 2).map(([n, h0]) => { const h = parallel(bare(h0), TIA0.ic / h0.ic), v = tiaZ(h, TIA0, 1).re, t = tiaZ0(h, TIA0); return { id: `c-tia-${n}`, group: g, name: `Shunt-feedback TIA 低頻 transimpedance 對手推式（${n}，無寄生電阻）`, value: `${v.toFixed(4)} Ω`, target: `${t.toFixed(4)} Ω ± 0.01%`, error: ex(rel(v, t)), pass: rel(v, t) < 1e-4 }; }) },
+  { id: 'c-vco', title: '電路：VCO', run: () => { const h = models()[0][1], r = vco(h, VCO0), q = { ...bare(h), cpi: 0, cmu: 0, cje: 0 }, y = pairY(q, { ...VCO0, cbuf: 0 }, 1e9).g, t = -(q.gm - q.gpi - q.go) / 2; return [
+    { id: 'c-vco-f', group: g, name: 'VCO：由 f0 反推 C_tank 後，獨立求根的振盪頻率', value: `${(r.fosc / 1e9).toFixed(4)} GHz`, target: '120 GHz ± 0.01%', pass: r.ok && rel(r.fosc, VCO0.f0) < 1e-4 }, { id: 'c-vco-g', group: g, name: 'Cross-coupled pair 無寄生時的差動導納對 −(g_m − g_π − g_o)/2', value: ex(y, 4), target: ex(t, 4), error: ex(rel(y, t)), pass: rel(y, t) < 1e-6 }]; } },
+  { id: 'c-sg', title: '電路：SG13G2 插值', run: () => {
+    if (!SG) return [{ id: 'c-sg', group: g, name: 'SG13G2（ngspice）', value: '資料未取得', target: '—', info: true, pass: true }];
+    const E = SG.check.map((k) => { const S = sgS(k.vbe, k.vce, k.f)!, a = [S[0][0], S[0][1], S[1][0], S[1][1]]; let m = 0; for (let i = 0; i < 4; i++) m = Math.max(m, Math.hypot(a[i].re - k.s[2 * i], a[i].im - k.s[2 * i + 1]) / Math.hypot(k.s[2 * i], k.s[2 * i + 1])); return { k, m, ic: rel(sgHbt(k.vbe, k.vce)!.ic, k.ic), nf: rel(sgNfmin(k.vbe, k.vce, k.f), k.nfmin) }; });
+    return [...E.map(({ k, m, ic, nf }, i) => ({ id: `c-sg-${i}`, group: g, name: `SG13G2 插值對 ngspice 原始值（非格點：V_BE ${k.vbe} V、V_CE ${k.vce} V、${(k.f / 1e9).toFixed(0)} GHz）`, value: `S-parameter 最大差 ${pct(m, 3)}、I_C ${pct(ic, 3)}、NF_min ${pct(nf, 3)}`, target: '各 < 2%', pass: m < 0.02 && ic < 0.02 && nf < 0.02 })),
+      { id: 'c-sg-fit', group: g, info: true, pass: true, name: 'SG13G2 等效 hybrid-π 對 ngspice Y-parameter 的 rms 差（1–200 GHz）', value: `最大 ${pct(SG.meta.fitErr, 1)}（最高電流處）`, target: '只報告', note: '電路計算使用等效 hybrid-π；VBIC 的分散 base 與 excess phase 無法完全以七個元件表示，因此高電流時差異較大。' }];
+  } },
+  { id: 'c-pa', title: '電路：PA load line', run: () => { const h = models()[0][1], r = pa(h, { ...PA0, ikirk: 0.02 }), N = 2000; let P = 0, D = 0; for (let k = 0; k < N; k++) { const s = Math.sin((2 * Math.PI * k) / N), v = r.vcc - ((r.vmax - r.vk) / 2) * s, i = (r.imax / 2) * (1 + s); P -= (v - r.vcc) * (i - r.imax / 2) / N; D += (r.vcc * i) / N; } return [{ id: 'c-pa', group: g, name: 'PA：load line 功率與效率，對弦波電壓、電流的數值積分', value: `${(r.pout * 1e3).toFixed(4)} mW、${pct(r.de, 3)}`, target: `${(P * 1e3).toFixed(4)} mW、${pct(P / D, 3)}`, pass: rel(r.pout, P) < 1e-9 && rel(r.de, P / D) < 1e-9 }]; } },
+  { id: 'c-drv', title: '電路：Modulator driver', run: () => { const h0 = models()[0][1], b = { ...bare(h0), go: 0 }, h = parallel(b, drvTail(DRV0) / 2 / b.ic), r = driver(h, DRV0), R = 1 / (1 / DRV0.rl + 1 / DRV0.rm), a = (h.gm / (h.gm + h.gpi)) * h.gm * R / (1 + h.gpi * DRV0.rs); return [{ id: 'c-drv', group: g, name: 'Driver：差動 swing；低頻 cascode gain 對手推式（無寄生電阻、g_o = 0）', value: `${r.vpp.toFixed(4)} V、${r.gain.toFixed(4)} 倍`, target: `${DRV0.vpp.toFixed(4)} V、${a.toFixed(4)} 倍 ± 0.01%`, pass: rel(r.vpp, DRV0.vpp) < 1e-9 && rel(r.gain, a) < 1e-4 }]; } },
 ];

@@ -1,10 +1,11 @@
 import { gummelSweep, outputSweep, solvePoint, variantSweep } from '../solver/jobs';
+import { solveFor } from '../circuit/fromSolver';
 import { VALIDATIONS } from '../solver/validation';
 import type { Channel, Req, Res } from './protocol';
 
 const latest = new Map<Channel, number>();
 const queue: Req[] = [];
-const PRIO: Channel[] = ['point', 'gummel', 'output', 'variants', 'validate'];
+const PRIO: Channel[] = ['point', 'gummel', 'output', 'ckt', 'kirk', 'nb', 'variants', 'validate'];
 let running = false;
 const post = (m: Res) => (self as unknown as Worker).postMessage(m);
 // 用 MessageChannel 讓出 event loop，使新的請求能在每個 bias point 之間進來
@@ -65,6 +66,13 @@ async function run(r: Req) {
       const ok = await drain(r, variantSweep(r.p, r.list), (v) => { rows.push(v); post({ id: r.id, ch: r.ch, done: rows.length === r.list.length, variants: rows }); });
       void ok; return;
     }
+    case 'ckt': post({ id: r.id, ch: r.ch, done: true, ckt: solveFor(r.p, r.bias, r.ic) }); return;
+    case 'nb': {
+      const out: NonNullable<Res['nb']> = [];
+      for (const k of r.factors) { const f = (v: number) => Math.max(1e16, Math.min(1e20, v * k)), p = { ...r.p, NbE: f(r.p.NbE), NbC: f(r.p.NbC) }; out.push({ NbE: p.NbE, NbC: p.NbC, r: solveFor(p, r.bias, r.ic) }); await tick(); if (stale(r)) return; urgent(); }
+      post({ id: r.id, ch: r.ch, done: true, nb: out }); return;
+    }
+    case 'kirk': { const out: { ic: number; fT: number }[] = []; if (!(await drain(r, gummelSweep({ ...r.p, selfHeat: false }, r.vcb), (v) => { if (v.ok) out.push({ ic: v.ic, fT: v.fT }); }))) return; post({ id: r.id, ch: r.ch, done: true, kirk: out }); return; }
     case 'validate': {
       const out: NonNullable<Res['validate']> = [];
       for (const v of VALIDATIONS) {

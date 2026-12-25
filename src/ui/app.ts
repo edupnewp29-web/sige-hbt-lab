@@ -10,13 +10,14 @@ import type { Action } from '../content/types';
 import { Scene3D } from '../three/scene';
 import { SolverClient } from '../worker/client';
 import { chips, eng, h, rich, store } from './dom';
+import { CircuitView } from './circuit';
 import { CompareView, QaView, TeachView, ValidateView } from './modes';
 import { vsatRatio } from '../solver/extract';
 import { Panel } from './panel';
 import { ParamPanel } from './params';
 
-type Mode = 'explore' | 'compare' | 'teach' | 'qa' | 'validate';
-const MODES: [Mode, string][] = [['explore', '探索'], ['compare', '比較'], ['teach', '教學'], ['qa', '我的提問'], ['validate', '驗證']];
+type Mode = 'explore' | 'compare' | 'teach' | 'ckt' | 'qa' | 'validate';
+const MODES: [Mode, string][] = [['explore', '探索'], ['compare', '比較'], ['teach', '教學'], ['ckt', '電路'], ['qa', '我的提問'], ['validate', '驗證']];
 const DISCLAIMER = '這是 1D 教學與概念驗證工具，不包含 2D current crowding、extrinsic base resistance、parasitic capacitance、avalanche breakdown、velocity overshoot 與 tunneling，不能取代商用 TCAD，也不能用來預測實際製程的 f_T。';
 
 /** 對照元件：同一組參數、關閉自發熱（隨目前參數更新） */
@@ -29,7 +30,7 @@ export class App {
   private solver = new SolverClient((m) => this.setStatus('bad', `求解器錯誤：${m}`));
   private scene: Scene3D; private params: ParamPanel; private posPlot: Plot; private elPlot: Plot;
   private status = h('div', { class: 'status', role: 'status', 'aria-live': 'polite' }); private metrics = h('div', { class: 'metrics' }); private posChips = h('div'); private elChips = h('div'); private cur3d = h('div', { class: 'cur3d' });
-  private tabs = h('nav', { class: 'modes', 'aria-label': '模式' }); private panels: Panel[]; private mp: Panel; private cmp: CompareView; private teach: TeachView; private qa: QaView; private val: ValidateView; private root: HTMLElement; private lookBar = h('div', { class: 'look' }); private maxBtn = maxButton(() => this.lookBar.parentElement!, '立體圖');
+  private tabs = h('nav', { class: 'modes', 'aria-label': '模式' }); private panels: Panel[]; private mp: Panel; private cmp: CompareView; private teach: TeachView; private qa: QaView; private val: ValidateView; private ckt: CircuitView; private lazy = false; private root: HTMLElement; private lookBar = h('div', { class: 'look' }); private maxBtn = maxButton(() => this.lookBar.parentElement!, '立體圖');
   private csvBtn = h('button', { onclick: () => this.csv() }, '匯出 CSV'); private timer = 0; private t0 = 0;
 
   constructor(root: HTMLElement) {
@@ -42,7 +43,7 @@ export class App {
     this.posPlot = new Plot((x) => this.cursor(x)); this.elPlot = new Plot();
     const run = (a: Action) => this.action(a);
     this.cmp = new CompareView(this.solver, () => this.p, (k) => { if (k !== 'pin') { this.refP = null; this.refName = k === 'si' ? 'Si BJT' : COLD; } else { this.refP = { ...this.p }; this.refName = '釘選元件'; } this.solve(); });
-    this.teach = new TeachView(run); this.qa = new QaView(run); this.val = new ValidateView(this.solver);
+    this.teach = new TeachView(run); this.qa = new QaView(run); this.val = new ValidateView(this.solver); this.ckt = new CircuitView(this.solver);
     const left = new Panel('left', '參數'), right = new Panel('right', '圖表'); this.mp = new Panel('mode', '比較');
     left.body.append(this.params.el);
     right.body.append(h('div', { class: 'slides' }, h('div', { class: 'card' }, h('h3', {}, '沿位置 x'), this.posChips, this.posPlot.el), h('div', { class: 'card' }, h('h3', {}, '電性'), this.elChips, this.elPlot.el)));
@@ -62,12 +63,13 @@ export class App {
     this.mode = m; history.replaceState(null, '', `#${m}`); this.root.dataset.mode = m;
     this.tabs.replaceChildren(...MODES.map(([k, n]) => h('button', { class: k === m ? 'on' : '', 'aria-current': k === m ? 'page' : undefined, onclick: () => this.setMode(k) }, n)));
     this.mp.el.hidden = m === 'explore'; this.mp.el.querySelector('h2')!.textContent = MODES.find((v) => v[0] === m)![1];
-    const v = { explore: null, compare: this.cmp.el, teach: this.teach.el, qa: this.qa.el, validate: this.val.el }[m]; this.mp.body.replaceChildren(...(v ? [v] : [])); if (m === 'validate') this.val.start();
+    const v = { explore: null, compare: this.cmp.el, teach: this.teach.el, qa: this.qa.el, ckt: this.ckt.el, validate: this.val.el }[m]; this.mp.body.replaceChildren(...(v ? [v] : [])); if (m === 'validate') this.val.start(); if (m === 'ckt') this.ckt.solve(this.p, this.bias); else if (this.lazy) this.sweeps();
     this.drawChips(); this.drawAll();
   }
   private get showRef() { return this.mode === 'compare' || this.overlay; }
-  private reset() { this.p = { ...PRESETS[DEFAULT_PRESET] }; this.bias = { ...DEFAULT_BIAS }; this.preset = DEFAULT_PRESET; this.refP = null; this.refName = 'Si BJT'; this.pos = 'band'; this.el = 'gummel'; this.zoom = 'base'; this.out = 'vbe'; this.norm = false; this.overlay = true; this.scene.reset(); this.drawChips(); this.solve(); }
-  private applyPreset(k: PresetKey) { if (k === DEFAULT_PRESET) this.bias = { ...DEFAULT_BIAS }; this.p = { ...PRESETS[k] }; this.preset = k; this.solve(); }
+  private fresh = false;
+  private reset() { this.fresh = true; this.p = { ...PRESETS[DEFAULT_PRESET] }; this.bias = { ...DEFAULT_BIAS }; this.preset = DEFAULT_PRESET; this.refP = null; this.refName = 'Si BJT'; this.pos = 'band'; this.el = 'gummel'; this.zoom = 'base'; this.out = 'vbe'; this.norm = false; this.overlay = true; this.scene.reset(); this.drawChips(); this.solve(); }
+  private applyPreset(k: PresetKey) { this.fresh = true; if (k === DEFAULT_PRESET) this.bias = { ...DEFAULT_BIAS }; this.p = { ...PRESETS[k] }; this.preset = k; this.solve(); }
   private set(d: { p?: Partial<DeviceParams>; bias?: Partial<Bias> }) { if (d.p) { this.p = { ...this.p, ...d.p }; this.preset = ''; } if (d.bias) this.bias = { ...this.bias, ...d.bias }; this.solve(); }
   private action(a: Action) { restore();
     // 教學與提問的數字以 BASELINES 為條件；重現時沿用，介面 preset 則預設開啟 velocity saturation
@@ -80,7 +82,7 @@ export class App {
 
   /** 單點立即送出（worker 只保留最新）；sweep 延後 220 ms */
   private solve(first = false) {
-    this.params.set(this.p, this.bias, this.preset); this.cmp.invalidate(); this.t0 = performance.now();
+    this.params.set(this.p, this.bias, this.preset); this.cmp.invalidate(); this.t0 = performance.now(); if (this.mode === 'ckt') this.ckt.solve(this.p, this.bias, this.fresh); this.fresh = false;
     this.csvBtn.disabled = true; this.setStatus('busy', '計算中…'); this.posPlot.busy(true); this.elPlot.busy(true);
     this.solver.send({ ch: 'point', p: this.p, ref: this.refParams(), bias: this.bias }, (r) => {
       if (r.error || !r.point) { this.pt = null; this.setStatus('bad', `未收斂：${r.error ?? '無結果'}`); this.drawAll(); return; }
@@ -92,6 +94,8 @@ export class App {
   }
   private vcb() { return Math.max(0, Math.round((this.bias.vce - this.bias.vbe) * 100) / 100); }
   private sweeps() {
+    // 電路分頁不顯示 sweep 圖，離開時再補算
+    if (this.mode === 'ckt') { this.lazy = true; this.g = null; this.o = null; return; } this.lazy = false;
     this.elPlot.busy(true);
     this.solver.send({ ch: 'gummel', p: this.p, ref: this.refParams(), vcb: this.vcb() }, (r) => { this.g = r.gummel ?? null; if (r.done || r.error) this.csvBtn.disabled = false; this.cmp.setSweep(r.done ? this.g : null, this.vcb()); if (this.el !== 'output') { if (r.done) this.elPlot.busy(false); this.drawEl(); } });
     if (this.el === 'output') this.sendOutput(); else this.o = null;

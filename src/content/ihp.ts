@@ -18,6 +18,16 @@ export const IHP_ROWS: [string, string, '文獻' | '讀圖換算' | '推估', st
   ['熱阻 R_th', '3200 K/W（自發熱預設關閉）', '文獻', 'IHP SG13G2 的 R_th,0；該表未列元件尺寸，本 App 直接用於 1 µm²，屬近似。M. Müller et al., IEEE Trans. Electron Devices 69, 4064 (2022), Table I'],
   ['Velocity saturation', '開啟', '推估', '高電流密度元件必須考慮；模型不含 velocity overshoot。'],
 ];
+/** 電路分頁：SG13G2 與 SG13G3Cu 的公開規格。SG13G2 有兩種寫法，兩者並列 */
+export const SG_SPEC: [string, string, string][] = [
+  ['SG13G2 f_T／f_max', '350／450 GHz', 'IHP, MPW Schedule and Price List（2026-12-25 讀取）；K. Herman, IEEE CASS 簡報「Integrated circuits design using open source EDA tools and open source PDK’s」第 4 頁'],
+  ['SG13G2 f_T／f_max', '300／500 GHz', 'IHP, SG13G2 open source Process Specification Rev. 1.2，PDF 第 4 頁內文'],
+  ['npn13G2 f_T／f_max（規格表）', '典型 350／450、最低 300／400 GHz', '同一份規格書，PDF 第 20 頁'],
+  ['npn13G2 BV_CEO', '典型 1.6、最低 1.4 V', '同一份規格書，PDF 第 20 頁'],
+  ['SG13G3Cu f_T／f_max', '470／650 GHz', IHP_REF.mpw],
+  ['SG13G3Cu BV_CEO', '1.5 V', IHP_REF.fsic],
+  ['SG13G3Cu emitter width', '110 nm', IHP_REF.fsic],
+];
 /** 公開規格對照；null 表示本 App 無法計算 */
 export const IHP_SPEC: [string, string, string][] = [
   ['SG13G3Cu f_T／f_max', '470／650 GHz', IHP_REF.mpw],
