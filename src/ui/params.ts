@@ -11,6 +11,7 @@ export class ParamPanel {
     const P = (k: keyof DeviceParams) => (v: number) => on({ [k]: v });
     this.el.append(this.pre, this.ihp,
       this.group('偏壓', true, this.slider('vbe', 'V_BE', 'V', 0, 1, 0.005, (v) => onBias({ vbe: v }), 3), this.slider('vce', 'V_CE', 'V', 0, 3, 0.05, (v) => onBias({ vce: v }), 2)),
+      this.group('自發熱', true, this.check('selfHeat', '開啟自發熱（self-heating）'), this.slider('rth', '熱阻 R_th', 'K/W', 100, 20000, 0, P('rth')), h('p', { class: 'hint' }, rich('T_j = 300 K + R_th × 輸入功率，整個元件均溫。預設 3200 K/W 為文獻中 IHP SG13G2 的值；面積不同時熱阻也不同。'))),
       this.group('Ge profile', true, this.shape, this.ge.el, this.extra, this.strain, this.slider('geE', 'Emitter 側 Ge', '%', 0, GE_MAX * 100, 0.5, (v) => on({ geE: v / 100, geShape: 'trapezoidal' }), 1), this.slider('geC', 'Collector 側 Ge', '%', 0, GE_MAX * 100, 0.5, (v) => on({ geC: v / 100, geShape: 'trapezoidal' }), 1), this.slider('geRamp', '邊緣 ramp 寬度', 'nm', 1, 30, 1, P('geRamp')), this.slider('geOffE', '起點相對 E-B junction', 'nm', -20, 40, 1, P('geOffE')), this.slider('geOffC', '終點相對 C-B junction', 'nm', -40, 80, 1, P('geOffC'))),
       this.group('Doping 與尺寸', false, this.slider('Ne', 'Emitter doping', 'cm⁻³', 1e18, 2e20, 0, P('Ne')), this.slider('NbE', 'Base doping（E 側）', 'cm⁻³', 1e16, 1e20, 0, P('NbE')), this.slider('NbC', 'Base doping（C 側）', 'cm⁻³', 1e16, 1e20, 0, P('NbC')), h('button', { class: 'mini', onclick: () => on({ NbC: this.cur.NbE }) }, 'Base doping 設為均勻（C 側 = E 側）'), this.slider('Nc', 'Collector doping', 'cm⁻³', 1e15, 5e18, 0, P('Nc')), this.slider('Wb', 'Base width', 'nm', 5, 300, 1, P('Wb')), this.slider('Wc', 'Collector 厚度', 'nm', 10, 1000, 1, P('Wc')), this.slider('Nsub', 'Subcollector doping', 'cm⁻³', 1e18, 5e19, 0, P('Nsub')), this.slider('tau', 'SRH lifetime τ', 's', 1e-10, 1e-5, 0, P('tau'))),
       this.group('材料模型選項', false, this.slider('dEg', 'ΔEg 係數（×x）', 'eV', 0.5, 1, 0.01, P('dEg'), 2), this.slider('evRatio', 'ΔEv／ΔEg', '', 0.5, 1, 0.05, P('evRatio'), 2), this.check('bgn', 'Bandgap narrowing（Si 與 SiGe 同一模型）'), this.check('vsat', 'Velocity saturation（Caughey–Thomas）'), this.check('geMob', 'Ge 修正 mobility'), this.check('geDos', 'Ge 修正 Nc、Nv（教學假設）'), this.check('geEps', 'Ge 修正 permittivity'), h('p', { class: 'hint' }, '採 Boltzmann statistics；doping 高於約 1e19 cm⁻³ 的區域為近似。')));
@@ -20,13 +21,13 @@ export class ParamPanel {
   /** step = 0 代表對數滑桿 */
   private slider(key: string, name: string, unit: string, a: number, b: number, step: number, on: (v: number) => void, dig = 0): HTMLElement {
     const log = step === 0, r = h('input', { type: 'range', min: log ? Math.log10(a) : a, max: log ? Math.log10(b) : b, step: log ? 0.01 : step, 'aria-label': `${name}${unit ? `（${unit}）` : ''}` }), n = h('input', { type: 'text', inputmode: 'decimal', class: 'num', 'aria-label': `${name} 數值` });
-    const f = (v: number) => (log ? v.toExponential(1).replace('e+', 'e') : v.toFixed(dig)); let last = NaN;
+    const f = (v: number) => (log ? (a >= 1 && b <= 1e5 ? String(+v.toPrecision(3)) : v.toExponential(1).replace('e+', 'e')) : v.toFixed(dig)); let last = NaN;
     r.addEventListener('input', () => { const v = log ? +(10 ** +r.value).toPrecision(2) : +r.value; last = v; n.value = f(v); on(v); });
     n.addEventListener('change', () => { const v = parseFloat(n.value); if (isFinite(v)) { last = Math.max(a, Math.min(b, v)); r.value = String(log ? Math.log10(last) : last); on(last); } n.value = f(last); });
     this.ctl.set(key, { set: (v) => { if (v !== last) { last = v; r.value = String(log ? Math.log10(v) : v); if (document.activeElement !== n) n.value = f(v); } r.style.setProperty('--f', `${((+r.value - +r.min) / (+r.max - +r.min)) * 100}%`); } });
     return h('label', { class: 'row' }, h('span', { class: 'nm' }, rich(name)), h('span', { class: 'val' }, n, h('em', {}, unit)), r);
   }
-  private check(k: 'bgn' | 'vsat' | 'geMob' | 'geDos' | 'geEps', name: string) { const c = h('input', { type: 'checkbox', onchange: () => this.on({ [k]: c.checked }) }); this.chk.set(k, c); return h('label', { class: 'chk' }, c, name); }
+  private check(k: 'bgn' | 'vsat' | 'geMob' | 'geDos' | 'geEps' | 'selfHeat', name: string) { const c = h('input', { type: 'checkbox', onchange: () => this.on({ [k]: c.checked }) }); this.chk.set(k, c); return h('label', { class: 'chk' }, c, name); }
   set(p: DeviceParams, b: Bias, preset: string) {
     this.cur = p; const v: Record<string, number> = { ...(p as unknown as Record<string, number>), vbe: b.vbe, vce: b.vce, geE: p.geE * 100, geC: p.geC * 100 };
     for (const [k, c] of this.ctl) c.set(v[k]); for (const [k, c] of this.chk) c.checked = !!(p as unknown as Record<string, boolean>)[k];

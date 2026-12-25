@@ -41,15 +41,16 @@ export function bgn(net: number): number {
   return C.bgnP.value * (F + Math.sqrt(F * F + 0.5));
 }
 /** 低電場 mobility（cm²/V·s）；少數載子與多數載子用不同經驗式 */
-export function mobility(p: DeviceParams, net: number, x: number): { mun: number; mup: number } {
+export function mobility(p: DeviceParams, net: number, x: number, T = 300): { mun: number; mup: number } {
   const N = Math.abs(net);
   let mun: number, mup: number;
+  const r = T / 300, l = r ** C.muT0.value, kn = r ** C.muTn.value, kp = r ** C.muTp.value, nr = r ** C.muTN.value, al = r ** C.muTa.value;
   if (net < 0) {
-    mun = C.munMin0.value + C.munMin1.value / (1 + (N / C.munMinN.value) ** C.munMinA.value);
-    mup = C.mupMaj0.value + C.mupMaj1.value / (1 + (N / C.mupMajN.value) ** C.majA.value);
+    mun = C.munMin0.value * l + (C.munMin1.value * kn) / (1 + (N / (C.munMinN.value * nr)) ** (C.munMinA.value * al));
+    mup = C.mupMaj0.value * l + (C.mupMaj1.value * kp) / (1 + (N / (C.mupMajN.value * nr)) ** (C.majA.value * al));
   } else {
-    mun = C.munMaj0.value + C.munMaj1.value / (1 + (N / C.munMajN.value) ** C.majA.value);
-    mup = C.mupMin0.value + C.mupMin1.value / (1 + (N / C.mupMinN.value) ** C.mupMinA.value);
+    mun = C.munMaj0.value * l + (C.munMaj1.value * kn) / (1 + (N / (C.munMajN.value * nr)) ** (C.majA.value * al));
+    mup = C.mupMin0.value * l + (C.mupMin1.value * kp) / (1 + (N / (C.mupMinN.value * nr)) ** (C.mupMinA.value * al));
   }
   if (p.geMob) {
     const g = geFraction(p, x);

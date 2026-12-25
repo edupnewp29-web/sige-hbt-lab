@@ -18,6 +18,8 @@ type Mode = 'explore' | 'compare' | 'teach' | 'qa' | 'validate';
 const MODES: [Mode, string][] = [['explore', '探索'], ['compare', '比較'], ['teach', '教學'], ['qa', '我的提問'], ['validate', '驗證']];
 const DISCLAIMER = '這是 1D 教學與概念驗證工具，不包含 2D current crowding、extrinsic base resistance、parasitic capacitance、avalanche breakdown、velocity overshoot 與 tunneling，不能取代商用 TCAD，也不能用來預測實際製程的 f_T。';
 
+/** 對照元件：同一組參數、關閉自發熱（隨目前參數更新） */
+const COLD = '自發熱關閉';
 export class App {
   private p: DeviceParams = { ...PRESETS[DEFAULT_PRESET] }; private bias: Bias = { ...DEFAULT_BIAS }; private preset: string = DEFAULT_PRESET;
   private refP: DeviceParams | null = null; private refName = 'Si BJT';
@@ -38,7 +40,7 @@ export class App {
     this.params = new ParamPanel((d) => this.set({ p: d }), (b) => this.set({ bias: b }), (k) => this.applyPreset(k));
     this.posPlot = new Plot((x) => this.cursor(x)); this.elPlot = new Plot();
     const run = (a: Action) => this.action(a);
-    this.cmp = new CompareView(this.solver, () => this.p, (k) => { if (k === 'si') { this.refP = null; this.refName = 'Si BJT'; } else { this.refP = { ...this.p }; this.refName = '釘選元件'; } this.solve(); });
+    this.cmp = new CompareView(this.solver, () => this.p, (k) => { if (k !== 'pin') { this.refP = null; this.refName = k === 'si' ? 'Si BJT' : COLD; } else { this.refP = { ...this.p }; this.refName = '釘選元件'; } this.solve(); });
     this.teach = new TeachView(run); this.qa = new QaView(run); this.val = new ValidateView(this.solver);
     const left = new Panel('left', '參數'), right = new Panel('right', '圖表'); this.mp = new Panel('mode', '比較');
     left.body.append(this.params.el);
@@ -68,11 +70,11 @@ export class App {
   private set(d: { p?: Partial<DeviceParams>; bias?: Partial<Bias> }) { if (d.p) { this.p = { ...this.p, ...d.p }; this.preset = ''; } if (d.bias) this.bias = { ...this.bias, ...d.bias }; this.solve(); }
   private action(a: Action) { restore();
     if (a.preset) { this.p = { ...PRESETS[a.preset] }; this.preset = a.p ? '' : a.preset; } if (a.p) this.p = { ...this.p, ...a.p }; if (a.bias) this.bias = { ...this.bias, ...a.bias };
-    if (a.ref === 'si' || !a.ref) { this.refP = null; this.refName = 'Si BJT'; } else { this.refP = { ...PRESETS[a.ref.preset ?? 'A'], ...a.ref.p }; this.refName = a.ref.name; }
+    if (a.ref === 'cold') { this.refP = null; this.refName = COLD; } else if (a.ref === 'si' || !a.ref) { this.refP = null; this.refName = 'Si BJT'; } else { this.refP = { ...PRESETS[a.ref.preset ?? 'A'], ...a.ref.p }; this.refName = a.ref.name; }
     this.overlay = !!a.ref; if (a.pos) this.pos = a.pos; if (a.el) this.el = a.el; if (a.zoom) this.zoom = a.zoom; if (a.out) this.out = a.out; this.norm = !!a.norm;
     this.drawChips(); this.solve();
   }
-  private refParams() { return this.refP ?? noGe(this.p); }
+  private refParams() { return this.refP ?? (this.refName === COLD ? { ...this.p, selfHeat: false } : noGe(this.p)); }
 
   /** 單點立即送出（worker 只保留最新）；sweep 延後 220 ms */
   private solve(first = false) {
@@ -81,7 +83,7 @@ export class App {
     this.solver.send({ ch: 'point', p: this.p, ref: this.refParams(), bias: this.bias }, (r) => {
       if (r.error || !r.point) { this.pt = null; this.setStatus('bad', `未收斂：${r.error ?? '無結果'}`); this.drawAll(); return; }
       this.pt = r.point; const { dev, ref } = r.point, ms = (performance.now() - this.t0).toFixed(0);
-      this.setStatus(dev.ok ? 'ok' : 'bad', !dev.ok ? `⚠ ${dev.status}` : !ref.ok && this.showRef ? `✓ ${dev.status}；⚠ 對照元件未收斂` : `✓ ${dev.status}・${ms} ms`);
+      this.setStatus(dev.ok ? 'ok' : 'bad', !dev.ok ? `⚠ ${dev.status}` : !ref.ok && this.showRef ? `✓ ${dev.status}；⚠ 對照元件${ref.runaway ? '熱失控' : '未收斂'}` : `✓ ${dev.status}・${ms} ms`);
       this.posPlot.busy(false); this.draw3d(); this.drawPos(); this.drawMetrics(); this.cmp.set(dev, ref, this.refName);
     });
     clearTimeout(this.timer); this.timer = window.setTimeout(() => this.sweeps(), first ? 0 : 220);
@@ -99,19 +101,21 @@ export class App {
   private drawPos() {
     const t = POS_CHARTS.find((c) => c[0] === this.pos)![1]; if (!this.pt) return this.posPlot.message(t, '計算中…');
     const struct = this.pos === 'ge' || this.pos === 'dop';
-    if (!this.pt.dev.ok && !struct) return this.posPlot.message(t, '未收斂：不顯示曲線。請降低偏壓或把參數調離極端值。');
+    if (!this.pt.dev.ok && !struct) return this.posPlot.message(t, this.pt.dev.runaway ? '熱失控：沒有熱穩態解，不顯示曲線。請降低 V_BE、V_CE 或熱阻。' : '未收斂：不顯示曲線。請降低偏壓或把參數調離極端值。');
     this.posPlot.set(posSpec(this.pos, { dev: this.pt.dev, ref: this.showRef && this.pt.ref.ok ? this.pt.ref : null, refName: this.refName, zoom: this.zoom }));
   }
   private drawEl() {
     const t = EL_CHARTS.find((c) => c[0] === this.el)![1]; if (!this.g || (this.el === 'output' && !this.o)) return this.elPlot.message(t, '計算中…');
     if (this.el === 'output' ? !this.o!.dev.length : !this.g.dev.some((r) => r.ok)) return this.elPlot.message(t, '未收斂：沒有可用的 sweep 結果。');
     const c: ElCtx = { g: this.g, o: this.o, p: this.p, showRef: this.showRef, refName: this.refName, vbe: this.bias.vbe, vce: this.bias.vce, vcb: this.vcb(), ic: this.pt?.dev.ok ? this.pt.dev.metrics.ic : NaN, outMode: this.out, norm: this.norm }, s = elSpec(this.el, c);
-    const nc = this.el === 'output' ? this.o!.dev.flatMap((q) => q.pts).filter((q) => !q.ok).length : this.g.dev.filter((r) => !r.ok).length; if (nc) s.note = `⚠ 有 ${nc} 個偏壓點未收斂，曲線在該處斷開。${s.note ?? ''}`;
+    const pts = this.el === 'output' ? this.o!.dev.flatMap((q) => q.pts) : this.g.dev, nr = pts.filter((q) => q.runaway).length, nc = pts.filter((q) => !q.ok && !q.runaway).length; if (nr) s.note = `⚠ 有 ${nr} 個偏壓點熱失控（沒有熱穩態解），不畫出。${s.note ?? ''}`;
+    if (nc) s.note = `⚠ 有 ${nc} 個偏壓點未收斂，曲線在該處斷開。${s.note ?? ''}`;
     else if (this.el !== 'output' && [...this.g.dev, ...(this.showRef ? this.g.ref : [])].some((r) => r.alt)) s.note = `△ 曲線中的突跳是 S 形 I–V（base punch-through 後的雙穩態）：往上與往下掃描會得到不同解。${s.note ?? ''}`;
     this.elPlot.set(s);
   }
   private drawMetrics() {
-    const d = this.pt?.dev; if (!d) return; const m = d.metrics, it: [string, string][] = d.ok ? [['I_C', eng(m.ic, 'A')], ['I_B', eng(m.ib, 'A')], ['β', isFinite(m.beta) ? m.beta.toPrecision(3) : '—'], ['V_A', eng(m.va, 'V')], ['τ_B', eng(m.tauB, 's')], ['f_T', eng(m.fT, 'Hz')], ['R_B,sheet', `${eng(m.rbs, 'Ω')}/□`]] : [['狀態', '未收斂']];
+    const d = this.pt?.dev; if (!d) return; const m = d.metrics, it: [string, string][] = d.ok ? [['I_C', eng(m.ic, 'A')], ['I_B', eng(m.ib, 'A')], ['β', isFinite(m.beta) ? m.beta.toPrecision(3) : '—'], ['V_A', eng(m.va, 'V')], ['τ_B', eng(m.tauB, 's')], ['f_T', eng(m.fT, 'Hz')], ['R_B,sheet', `${eng(m.rbs, 'Ω')}/□`]] : [['狀態', d.runaway ? '熱失控' : '未收斂']];
+    if (d.ok && this.p.selfHeat) it.push(['T_j', `${m.tj.toFixed(1)} K`], ['P', eng(m.pow, 'W')]);
     this.metrics.replaceChildren(...it.map(([k, v]) => h('div', {}, h('span', {}, rich(k)), h('b', {}, v))));
   }
   private drawLook() {

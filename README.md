@@ -48,7 +48,7 @@ $env:PATH = "$PWD\.tools\node;$env:PATH"
 
 ## 物理模型
 
-- 1D Poisson、electron continuity、hole continuity；300 K；Boltzmann statistics；完全游離。
+- 1D Poisson、electron continuity、hole continuity；300 K（可選自發熱，見下）；Boltzmann statistics；完全游離。
 - 通量為含 band edge 與 density of states 的 heterojunction Scharfetter–Gummel 形式。令
 
 $$
@@ -88,6 +88,26 @@ $$
 
 f_T 偏低是因為 drift-diffusion 不含 velocity overshoot，剖面也經過簡化。它與 SG13G3Cu 的 470 GHz 相近只是巧合，因為實測值含本模型沒有的寄生與自發熱。
 
+## 自發熱（self-heating，v1.5.0）
+
+左側「自發熱」開關，預設關閉。開啟後求 T_j = 300 K + R_th·P 的穩態解，P = I_C·V_CE + I_B·V_BE。
+
+- **假設**：整個元件均溫、單一固定熱阻、環境 300 K。沒有 avalanche，高 V_CE 的結果不代表實際可操作。
+- **熱阻**：預設 3200 K/W，取自 Müller et al., IEEE Trans. Electron Devices 69, 4064 (2022) Table I 的 IHP SG13G2。該表未列元件尺寸，本 App 直接用於 1 µm²，屬近似；SG13G3Cu 的熱阻沒有找到公開值。
+- **溫度模型**：Eg(T)、v_sat(T) 依 Sze & Ng 3rd ed.；多數載子 mobility 用 Arora 溫度指數；少數載子沿用同一組指數（教學假設）；SRH lifetime、Auger、BGN 與 ΔEg 視為不隨溫度變化。
+- **求解**：由 300 K 往上找溫度最低的穩態解。到 500 K 仍無解時標為熱失控，不當成收斂。
+- **f_T 與 V_A 指標**在固定 T_j 下計算；output curve 才包含熱回饋。
+
+IHP 預設、V_BE 0.85 V、V_CE 1.25 V：
+
+| | 關閉 | 開啟 |
+|---|---|---|
+| T_j | 300 K | 376.6 K |
+| I_C | 9.75 mA | 19.1 mA |
+| β | 2436 | 431 |
+
+抽樣檢查：1,725 組隨機元件與偏壓（熱阻 100–20,000 K/W）0 組未收斂，168 組判為熱失控；其中 286 組另以逐溫度掃描比對，全部吻合。
+
 ## 係數與來源
 
 全部集中在 [`src/physics/constants.ts`](src/physics/constants.ts)，每項附單位與來源，網頁底部「係數與來源」也會列出。
@@ -119,7 +139,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 ## 驗證結果
 
-2026-12-25 於 Windows 11、Node 24.24.0 執行。`npm test`：8 個檔案、44 項測試全數通過。
+2026-12-25 於 Windows 11、Node 24.24.0 執行。`npm test`：9 個檔案、56 項測試全數通過。
 
 | 檢查 | Preset A | Preset B | Preset C | 門檻 |
 |---|---|---|---|---|

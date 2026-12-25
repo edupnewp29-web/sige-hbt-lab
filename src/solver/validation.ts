@@ -1,4 +1,5 @@
 import { Vt, ni0 } from '../physics/constants';
+import { power, solveAt, solveOp, T_AMB, T_MAX, type Op } from './thermal';
 import { PRESET_A, PRESET_B, PRESET_C, PRESET_IHP, type DeviceParams } from '../physics/params';
 import { Device, type State } from './device';
 import { analyticRatios, baseSheet, baseTransit, earlyVoltage, interp, kroemerIc, neutralBase, smallSignal } from './extract';
@@ -141,6 +142,29 @@ export const VALIDATIONS: { id: string; title: string; run: Fn }[] = [
     return [
       { id: 'ihp-ft', group: '交叉檢查', info: true, pass: ok, name: 'IHP 預設（V_CE 1.25 V）的 peak f_T，對 IHP 發表的 1D BTE 模擬', value: `${(f / 1e9).toFixed(0)} GHz（${(ic * 1e3).toFixed(0)} mA/µm²）`, target: '約 650 GHz（約 20 mA/µm²，讀圖）', error: pct(f / 650e9 - 1, 0), note: 'Drift-diffusion 不含 velocity overshoot，且剖面簡化為矩形，所以偏低屬預期。與 SG13G3Cu 的 470 GHz 相近只是巧合：實測值含本模型沒有的寄生與自發熱。' },
       { id: 'ihp-rb', group: '交叉檢查', info: true, pass: true, name: 'IHP 預設零偏壓 R_B,sheet，對 IHP 實測 intrinsic base', value: `${(rb / 1e3).toFixed(2)} kΩ/□`, target: '2.5–2.9 kΩ/□', note: 'mobility 模型沒有合金散射與碳的影響，因此只比量級。' },
+    ];
+  } },
+  { id: 'thermal', title: '自發熱', run: () => {
+    const p = { ...PRESET_IHP, selfHeat: true }, b = { vbe: 0.85, vce: 1.25 }, o = solveOp(p, b), i = o.d.currents(o.s), P = power(o.d, o.s), r = T_AMB + p.rth * P - o.d.T;
+    // 獨立檢查：逐溫度掃描找第一個 T = 300 + Rth·P(T)，不使用求根程式
+    let q: Op | undefined, pt = NaN, pg = NaN, root = NaN;
+    for (let T = T_AMB; T <= T_MAX && isNaN(root); T += 4) { q = solveAt(p, T, b, q); const g = T_AMB + p.rth * power(q.d, q.s) - T; if (g <= 0) root = pt + (4 * pg) / (pg - g); pt = T; pg = g; }
+    const o2 = solveOp(p, b, undefined, 2), dI = rel(i.ic, o2.d.currents(o2.s).ic), dT = Math.abs(o.d.T - o2.d.T);
+    const c = new Device(PRESET_IHP), ic0 = c.currents(c.solve(b)).ic, z = solveOp({ ...p, rth: 1e-9 }, b), dz = rel(z.d.currents(z.s).ic, ic0);
+    const hot = solveOp(p, { vbe: 0.85, vce: 2.5 }); let mn = Infinity, h: Op | undefined;
+    for (let T = T_AMB; T <= T_MAX; T += 10) { h = solveAt(p, T, { vbe: 0.85, vce: 2.5 }, h); mn = Math.min(mn, T_AMB + p.rth * power(h.d, h.s) - T); }
+    const L = { vbe: 0.6, vce: 1.6 }, beta = (x: DeviceParams, T: number) => { const a = solveAt(x, T, L), y = a.d.currents(a.s); return y.ic / y.ib; }, bs = beta(PRESET_A, 350) / beta(PRESET_A, 300), bi = beta(PRESET_B, 350) / beta(PRESET_B, 300);
+    const k = solveAt(PRESET_A, 350, L), ik = k.d.currents(k.s).ic, kk = kroemerIc(k.d, k.s), eq = new Device(PRESET_IHP, 1, 400), es = eq.equilibrium(), ie = eq.currents(es), im = Math.max(Math.abs(ie.ic), Math.abs(ie.ib));
+    const g = '交叉檢查' as const;
+    return [
+      { id: 'th-bal', group: g, name: 'IHP 開啟自發熱：能量平衡 T_j − 300 K − R_th·P', value: `${e(Math.abs(r), 1)} K（T_j ${o.d.T.toFixed(1)} K、P ${(P * 1e3).toFixed(1)} mW）`, target: '< 1e-3 K', pass: o.ok && Math.abs(r) < 1e-3 },
+      { id: 'th-scan', group: g, name: '求得的 T_j 對逐溫度掃描的最低穩態解', value: `${o.d.T.toFixed(2)} K`, target: `${root.toFixed(2)} K ± 0.5 K`, pass: Math.abs(o.d.T - root) < 0.5 },
+      { id: 'th-zero', group: g, name: 'R_th → 0 時還原為關閉自發熱', value: `ΔI_C ${pct(dz, 6)}`, target: '< 0.0001%', pass: dz < 1e-6 },
+      { id: 'th-mesh', group: g, name: '自發熱下網格加倍', value: `ΔI_C ${pct(dI, 3)}、ΔT_j ${dT.toFixed(3)} K`, target: '< 1%；< 1 K', pass: o2.ok && dI < 0.01 && dT < 1 },
+      { id: 'th-run', group: g, name: 'IHP、V_BE 0.85 V、V_CE 2.5 V 判為熱失控', value: `${hot.runaway ? '熱失控' : '有解'}；掃描中 300 K + R_th·P − T 最小 ${mn.toFixed(1)} K`, target: '300–500 K 內皆 > 0', pass: !!hot.runaway && !hot.ok && mn > 0 },
+      { id: 'th-eq', group: g, name: '400 K 平衡態的端電流', value: `${e(im, 1)} A`, target: '< 1e-15 A', pass: es.converged && im < 1e-15 },
+      { id: 'th-kro', group: g, name: '350 K 的 I_C 對 Moll–Ross／Kroemer 積分（A，V_BE 0.6 V）', value: `${e(ik)} A`, target: `${e(kk)} A（誤差 < 15%）`, error: pct(rel(ik, kk)), pass: rel(ik, kk) < 0.15 },
+      { id: 'th-beta', group: 'SiGe 對 Si', name: '300 → 350 K 的 β 倍率：SiGe（A）下降，且低於 Si（B）', value: `SiGe ×${bs.toFixed(3)}、Si ×${bi.toFixed(3)}`, target: 'SiGe < 1 且 < Si', pass: bs < 1 && bs < bi, note: 'SiGe 的 β 含 exp(ΔEg/kT)，溫度上升時這一項變小。Si 的趨勢取決於 emitter 與 base 的 BGN 差。' },
     ];
   } },
 ];

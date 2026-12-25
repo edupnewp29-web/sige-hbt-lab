@@ -21,6 +21,8 @@ export interface DeviceParams {
   tau: number;
   bgn: boolean; vsat: boolean; geMob: boolean; geDos: boolean; geEps: boolean;
   dEg: number; evRatio: number;
+  /** 自發熱：整個元件均溫，Tj = 300 K + rth·P；rth 單位 K/W */
+  selfHeat: boolean; rth: number;
 }
 export interface Bias { vbe: number; vce: number }
 
@@ -29,13 +31,13 @@ export const PRESET_IHP: DeviceParams = {
   Ne: 2e19, We: 100, NbE: 6.4e19, NbC: 6.4e19, Wb: 9, Nc: 1e18, Wc: 16, Nsub: 1.3e19, Wsub: 80,
   geShape: 'trapezoidal', geE: 0.22, geC: 0.28, geRamp: 4, geOffE: 2, geOffC: 1,
   tau: COEF.tau.value, bgn: true, vsat: true, geMob: false, geDos: false, geEps: false,
-  dEg: COEF.dEg.value, evRatio: COEF.evRatio.value,
+  dEg: COEF.dEg.value, evRatio: COEF.evRatio.value, selfHeat: false, rth: COEF.rth.value,
 };
 export const PRESET_A: DeviceParams = {
   Ne: 5e19, We: 100, NbE: 5e18, NbC: 5e18, Wb: 40, Nc: 1e17, Wc: 300, Nsub: 1e19, Wsub: 100,
   geShape: 'trapezoidal', geE: 0.05, geC: 0.15, geRamp: 5, geOffE: 0, geOffC: 0,
   tau: COEF.tau.value, bgn: true, vsat: false, geMob: false, geDos: false, geEps: false,
-  dEg: COEF.dEg.value, evRatio: COEF.evRatio.value,
+  dEg: COEF.dEg.value, evRatio: COEF.evRatio.value, selfHeat: false, rth: COEF.rth.value,
 };
 export const PRESET_B: DeviceParams = { ...PRESET_A, geShape: 'none', geE: 0, geC: 0 };
 export const PRESET_C: DeviceParams = {

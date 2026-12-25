@@ -15,6 +15,7 @@ export const IHP_ROWS: [string, string, '文獻' | '讀圖換算' | '推估', st
   ['Subcollector', '1.3e19 cm⁻³、80 nm', '讀圖換算', `As 在約 45–95 nm 的平台值；更深處升到 1e20 未納入。${IHP_REF.book}`],
   ['Emitter doping', '2e19 cm⁻³', '推估', 'As 由表面 2.5e20 快速降到 junction 附近約 6e18；取單一等效值，會影響 β 與 E-B 電容。'],
   ['Emitter 厚度', '100 nm', '推估', '含 poly-Si emitter 的等效厚度，文獻未給；直接影響 I_B 與 β。'],
+  ['熱阻 R_th', '3200 K/W（自發熱預設關閉）', '文獻', 'IHP SG13G2 的 R_th,0；該表未列元件尺寸，本 App 直接用於 1 µm²，屬近似。M. Müller et al., IEEE Trans. Electron Devices 69, 4064 (2022), Table I'],
   ['Velocity saturation', '開啟', '推估', '高電流密度元件必須考慮；模型不含 velocity overshoot。'],
 ];
 /** 公開規格對照；null 表示本 App 無法計算 */

@@ -13,6 +13,10 @@ export const SRC = {
   cresslerEg: 'Cressler & Niu, Silicon-Germanium HBTs (2003), 式 (2.19)、p.60（74 meV / 10% Ge）',
   cresslerMob: 'Cressler & Niu (2003), 式 (2.17)–(2.18) 的示例係數 Kp = 5、Kn = −5',
   cresslerHc: 'Cressler & Niu (2003), 式 (2.13) 與 p.54 的參數；force-balance 平衡臨界厚度',
+  szeEg: 'Sze & Ng 3rd ed., p.15–16 與 Fig. 6：Eg(T) = Eg(0) − αT²/(T+β)；本專案只取相對 300 K 的變化量',
+  szeVs: 'Sze & Ng 3rd ed., p.38 圖中的 v_s ∝ 1/[1 + 0.8·exp(T/600 K)]；本專案以 300 K 值縮放',
+  aroraT: 'Arora, Hauser & Roulston (1982) 的溫度指數（轉引自 nextnano 與 COMSOL 文件）；少數載子沿用同一組指數屬教學假設',
+  muller: 'Müller et al., IEEE Trans. Electron Devices 69, 4064 (2022), Table I：IHP SG13G2 的 Rth,0 = 3.2 K/mW（未列元件尺寸）',
   assume: '教學假設（無對應文獻值）',
 } as const;
 
@@ -23,7 +27,19 @@ export const COEF = {
   q: c(1.602176634e-19, 'C', '基本電荷', SRC.codata),
   kB: c(8.617333262e-5, 'eV/K', 'Boltzmann 常數', SRC.codata),
   eps0: c(8.8541878128e-14, 'F/cm', '真空介電常數', SRC.codata),
-  T: c(300, 'K', '溫度（固定）', '題目設定'),
+  T: c(300, 'K', '環境溫度；自發熱關閉時即為元件溫度', '題目設定'),
+  // 溫度相依（T = 300 K 時全部還原為原值）
+  egA: c(4.9e-4, 'eV/K', 'Eg(T) 的 α', SRC.szeEg),
+  egB: c(655, 'K', 'Eg(T) 的 β', SRC.szeEg),
+  dosT: c(1.5, '–', 'Nc、Nv ∝ (T/300)^1.5（等效質量視為定值）', SRC.sze),
+  muT0: c(-0.57, '–', 'mobility 下限項的溫度指數', SRC.aroraT),
+  muTn: c(-2.33, '–', 'electron mobility 主項的溫度指數', SRC.aroraT),
+  muTp: c(-2.23, '–', 'hole mobility 主項的溫度指數', SRC.aroraT),
+  muTN: c(2.4, '–', '參考摻雜的溫度指數', SRC.aroraT),
+  muTa: c(-0.146, '–', '摻雜指數的溫度指數', SRC.aroraT),
+  vsA: c(0.8, '–', 'v_sat 溫度式的係數', SRC.szeVs),
+  vsT: c(600, 'K', 'v_sat 溫度式的特徵溫度', SRC.szeVs),
+  rth: c(3200, 'K/W', '熱阻預設值（本專案當作 1 µm² 元件使用）', SRC.muller),
   epsSi: c(11.9, '–', 'Si 相對介電常數', SRC.sze),
   epsGe: c(16.0, '–', 'Ge 相對介電常數（選項：線性內插）', SRC.sze),
   EgSi: c(1.12, 'eV', 'Si bandgap', SRC.sze),
@@ -81,3 +97,11 @@ export const q = COEF.q.value;
 export const Vt = COEF.kB.value * COEF.T.value; // V
 export const ni0 = Math.sqrt(COEF.Nc.value * COEF.Nv.value) * Math.exp(-COEF.EgSi.value / (2 * Vt));
 export const AREA = COEF.area.value;
+const egT = (T: number) => (COEF.egA.value * T * T) / (T + COEF.egB.value);
+/** Si 本徵濃度（cm⁻³）；T = 300 K 時等於 ni0 */
+export const niAt = (T: number) => {
+  const r = T / 300, eg = COEF.EgSi.value - (egT(T) - egT(300));
+  return Math.sqrt(COEF.Nc.value * COEF.Nv.value) * r ** COEF.dosT.value * Math.exp(-eg / (2 * COEF.kB.value * T));
+};
+/** v_sat(T)/v_sat(300 K) */
+export const vsatScale = (T: number) => (1 + COEF.vsA.value * Math.exp(300 / COEF.vsT.value)) / (1 + COEF.vsA.value * Math.exp(T / COEF.vsT.value));

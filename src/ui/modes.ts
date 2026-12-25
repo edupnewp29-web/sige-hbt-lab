@@ -38,8 +38,8 @@ export class QaView {
 }
 export class CompareView {
   readonly el = h('div', { class: 'cmp' }); private tbl = h('div'); private vt = h('div'); private stamp = '';
-  constructor(private c: SolverClient, private get: () => DeviceParams, onRef: (k: 'si' | 'pin') => void) {
-    this.el.append(h('div', { class: 'acts' }, h('button', { class: 'act', onclick: () => onRef('si') }, '對照：同摻雜、無 Ge'), h('button', { class: 'act', onclick: () => onRef('pin') }, '把目前元件釘選為對照')), this.tbl, h('h3', {}, 'Ge 形狀總表'), h('p', { class: 'hint' }, rich('沿用目前 doping，V_BE 0.65 V、V_CB 1 V；f_T peak 取 V_CB = 1 V 的 sweep。')), h('button', { class: 'act', onclick: () => this.variants() }, '計算 Ge 形狀總表'), this.vt);
+  constructor(private c: SolverClient, private get: () => DeviceParams, onRef: (k: 'si' | 'cold' | 'pin') => void) {
+    this.el.append(h('div', { class: 'acts' }, h('button', { class: 'act', onclick: () => onRef('si') }, '對照：同摻雜、無 Ge'), h('button', { class: 'act', onclick: () => onRef('cold') }, '對照：同元件、關閉自發熱'), h('button', { class: 'act', onclick: () => onRef('pin') }, '把目前元件釘選為對照')), this.tbl, h('h3', {}, 'Ge 形狀總表'), h('p', { class: 'hint' }, rich('沿用目前 doping，V_BE 0.65 V、V_CB 1 V；f_T peak 取 V_CB = 1 V 的 sweep。')), h('button', { class: 'act', onclick: () => this.variants() }, '計算 Ge 形狀總表'), this.vt);
   }
   private variants() {
     const p = this.get(), key = (this.stamp = JSON.stringify(p)), x = 0.15; this.vt.textContent = '計算中…';
@@ -52,12 +52,12 @@ export class CompareView {
   }
   invalidate() { if (this.stamp && this.stamp !== JSON.stringify(this.get())) { this.stamp = ''; this.vt.textContent = 'Doping 或模型已變更，請重新計算。'; } }
   set(d: PointResult, r: PointResult, name: string) {
-    if (!d.ok || !r.ok) { this.tbl.replaceChildren(h('p', { class: 'bad' }, `⚠ ${!d.ok ? '目前元件' : name} 未收斂，無法比較倍率。`)); return; }
-    const a = d.metrics, b = r.metrics, an = r.params.geE === 0 && r.params.geC === 0 && d.params.NbE === r.params.NbE && d.params.NbC === r.params.NbC && d.params.Wb === r.params.Wb && d.params.Nc === r.params.Nc ? analyticRatios(a.dE0, a.dEw) : null;
+    if (!d.ok || !r.ok) { this.tbl.replaceChildren(h('p', { class: 'bad' }, `⚠ ${!d.ok ? '目前元件' : name}${(!d.ok ? d : r).runaway ? '熱失控' : '未收斂'}，無法比較倍率。`)); return; }
+    const a = d.metrics, b = r.metrics, an = a.tj === 300 && b.tj === 300 && r.params.geE === 0 && r.params.geC === 0 && d.params.NbE === r.params.NbE && d.params.NbC === r.params.NbC && d.params.Wb === r.params.Wb && d.params.Nc === r.params.Nc ? analyticRatios(a.dE0, a.dEw) : null;
     const row = (n: string, x: number, y: number, f: (v: number) => string, t?: number) => h('tr', {}, h('th', {}, rich(n)), h('td', {}, f(x)), h('td', {}, f(y)), h('td', { class: 'k' }, isFinite(x / y) ? `×${(x / y).toPrecision(3)}` : '—'), h('td', {}, t ? `×${t.toPrecision(3)}` : '—'));
     const A = (v: number) => eng(v, 'A'), num = (v: number) => (isFinite(v) ? v.toPrecision(3) : '—');
-    this.tbl.replaceChildren(h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['', '目前元件', name, '倍率', '低注入解析式'].map((t) => h('th', {}, t)))), h('tbody', {}, row('I_C', a.ic, b.ic, A, an?.ic), row('I_B', a.ib, b.ib, A, an ? 1 : undefined), row('β', a.beta, b.beta, num, an?.ic), row('V_A', a.va, b.va, (v) => eng(v, 'V'), an?.va), row('τ_B', a.tauB, b.tauB, (v) => eng(v, 's'), an?.tauB), row('f_T', a.fT, b.fT, (v) => eng(v, 'Hz')), row('R_B,sheet', a.rbs, b.rbs, (v) => `${eng(v, 'Ω')}/□`)))),
-      h('p', { class: 'hint' }, rich(an ? `解析式取 neutral base 邊界：ΔE0 ${(a.dE0 * 1e3).toFixed(1)} meV、ΔEgr ${((a.dEw - a.dE0) * 1e3).toFixed(1)} meV、u = ${an.u.toFixed(2)}。只在低注入、均勻 base doping 下成立。${a.pmaxInj > 0.05 ? ' 目前 base 內 n/N_B 已超過 5%，兩者會開始偏離。' : ''}` : '解析式只在「同 doping、對照元件無 Ge」時列出。')));
+    this.tbl.replaceChildren(h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['', '目前元件', name, '倍率', '低注入解析式'].map((t) => h('th', {}, t)))), h('tbody', {}, row('I_C', a.ic, b.ic, A, an?.ic), row('I_B', a.ib, b.ib, A, an ? 1 : undefined), row('β', a.beta, b.beta, num, an?.ic), row('V_A', a.va, b.va, (v) => eng(v, 'V'), an?.va), row('τ_B', a.tauB, b.tauB, (v) => eng(v, 's'), an?.tauB), row('f_T', a.fT, b.fT, (v) => eng(v, 'Hz')), ...(a.tj !== 300 || b.tj !== 300 ? [row('T_j', a.tj, b.tj, (v) => `${v.toFixed(1)} K`)] : []), row('R_B,sheet', a.rbs, b.rbs, (v) => `${eng(v, 'Ω')}/□`)))),
+      h('p', { class: 'hint' }, rich(an ? `解析式取 neutral base 邊界：ΔE0 ${(a.dE0 * 1e3).toFixed(1)} meV、ΔEgr ${((a.dEw - a.dE0) * 1e3).toFixed(1)} meV、u = ${an.u.toFixed(2)}。只在低注入、均勻 base doping 下成立。${a.pmaxInj > 0.05 ? ' 目前 base 內 n/N_B 已超過 5%，兩者會開始偏離。' : ''}` : '解析式只在「同 doping、對照元件無 Ge、兩者皆為 300 K」時列出。')));
   }
 }
 export class ValidateView {

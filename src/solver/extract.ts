@@ -39,9 +39,9 @@ export function kroemerIc(d: Device, s: State): number {
   // 積分區間：E-B junction 到 C-B junction 附近（區外 p/nie² 可忽略）
   for (let i = 0; i < d.N - 1; i++) {
     const f = 0.5 * (p[i] / d.nie[i] ** 2 + p[i + 1] / d.nie[i + 1] ** 2);
-    if (d.x[i] >= d.p.We * 0.9 && d.x[i] < d.p.We + d.p.Wb * 1.5) F += (f * d.h[i]) / (d.mun[i] * Vt);
+    if (d.x[i] >= d.p.We * 0.9 && d.x[i] < d.p.We + d.p.Wb * 1.5) F += (f * d.h[i]) / (d.mun[i] * d.Vt);
   }
-  return (q * AREA * Math.exp(s.bias.vbe / Vt)) / F;
+  return (q * AREA * Math.exp(s.bias.vbe / d.Vt)) / F;
 }
 
 export interface Regional { tauE: number; tauEB: number; tauB: number; tauBC: number; tauC: number; dn: Float64Array; dp: Float64Array }
@@ -100,6 +100,8 @@ export function ibParts(d: Device, s: State): [number, number, number] {
 }
 export interface PointMetrics {
   ibp: [number, number, number];
+  /** 接面溫度（K）與輸入功率（W）；fT、VA 皆在固定溫度下計算 */
+  tj: number; pow: number;
   bias: Bias; converged: boolean; ic: number; ib: number; beta: number; va: number; tauB: number; tauEC: number; fT: number; gm: number; cin: number;
   rbs: number; nb: NeutralBase; dE0: number; dEw: number; regional: Omit<Regional, 'dn' | 'dp'> | null; pmaxInj: number;
 }
@@ -111,6 +113,7 @@ export function pointMetrics(d: Device, s: State): PointMetrics {
   return {
     bias: s.bias, converged: ok, ic: c.ic, ib: c.ib, beta: on && c.ib > 0 ? c.ic / c.ib : NaN, va: ea?.ok ? ea.va : NaN,
     tauB: on ? baseTransit(d, s, nb) : NaN, tauEC: ss?.ok ? ss.tauEC : NaN, fT: ss?.ok ? ss.fT : NaN, gm: ss?.ok ? ss.gm : NaN, cin: ss?.ok ? ss.cin : NaN,
+    tj: d.T, pow: c.ic * s.bias.vce + c.ib * s.bias.vbe,
     ibp: ibParts(d, s), rbs: baseSheet(d, s), nb, dE0: interp(d.x, ge, nb.xE), dEw: interp(d.x, ge, nb.xC),
     regional: ss?.ok ? (({ dn: _a, dp: _b, ...r }) => (void _a, void _b, r))(ss.regional) : null, pmaxInj: inj,
   };

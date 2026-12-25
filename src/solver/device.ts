@@ -1,4 +1,4 @@
-import { AREA, COEF as C, Vt, ni0, q } from '../physics/constants';
+import { AREA, COEF as C, niAt, q, vsatScale } from '../physics/constants';
 import { bandShift, epsR, geFraction, junctions, mobility, netDoping } from '../physics/material';
 import type { Bias, DeviceParams } from '../physics/params';
 import { B, dB } from './bernoulli';
@@ -30,7 +30,10 @@ export class Device {
   readonly ge: Float64Array; readonly dEg: Float64Array; readonly dEc: Float64Array; readonly dEv: Float64Array;
   /** 測試用：true 時以「只換 ni、仍用 homojunction 通量」的錯誤離散，用來證明平衡檢查抓得到錯 */
   naiveFlux = false;
-  constructor(readonly p: DeviceParams, refine = 1) {
+  /** 元件溫度（K）下的 kT/q、Si 本徵濃度、飽和速度 */
+  readonly Vt: number; readonly ni0: number; readonly vsN: number; readonly vsP: number;
+  constructor(readonly p: DeviceParams, refine = 1, readonly T = 300) {
+    this.Vt = C.kB.value * T; this.ni0 = niAt(T); this.vsN = C.vsatN.value * vsatScale(T); this.vsP = C.vsatP.value * vsatScale(T);
     const m = buildMesh(p, refine);
     const x = (this.x = m.x), N = (this.N = x.length);
     this.iB = m.iBase;
@@ -40,13 +43,13 @@ export class Device {
     const F = () => new Float64Array(N);
     this.h = F(); this.vol = F(); this.dop = F(); this.Vn = F(); this.Vp = F(); this.nie = F();
     this.bN = F(); this.bP = F(); this.epsF = F(); this.mun = F(); this.mup = F(); this.ge = F(); this.dEg = F(); this.dEc = F(); this.dEv = F();
-    const lni = Math.log(ni0);
+    const lni = Math.log(this.ni0);
     for (let i = 0; i < N - 1; i++) {
       this.h[i] = (x[i + 1] - x[i]) * CM;
       const xm = 0.5 * (x[i] + x[i + 1]);
-      const mob = mobility(p, netDoping(p, xm), xm);
+      const mob = mobility(p, netDoping(p, xm), xm, T);
       this.mun[i] = mob.mun; this.mup[i] = mob.mup;
-      this.epsF[i] = (epsR(p, xm) * C.eps0.value * Vt) / q;
+      this.epsF[i] = (epsR(p, xm) * C.eps0.value * this.Vt) / q;
     }
     const bg = F();
     for (let i = 0; i < N; i++) {
@@ -59,24 +62,24 @@ export class Device {
       const sl = bandShift(p, x[i], dl), sr = bandShift(p, x[i], dr), a = hl / (hl + hr);
       const ec = a * sl.dEc + (1 - a) * sr.dEc, ev = a * sl.dEv + (1 - a) * sr.dEv;
       this.dEc[i] = ec; this.dEv[i] = ev; this.dEg[i] = ec + ev; this.ge[i] = geFraction(p, x[i]);
-      this.Vn[i] = lni + ec / Vt + Math.log(sl.fc);
-      this.Vp[i] = lni + ev / Vt + Math.log(sl.fv);
-      this.nie[i] = Math.exp(0.5 * (this.Vn[i] + this.Vp[i])); bg[i] = (a * sl.dEgBgn + (1 - a) * sr.dEgBgn) / Vt;
+      this.Vn[i] = lni + ec / this.Vt + Math.log(sl.fc);
+      this.Vp[i] = lni + ev / this.Vt + Math.log(sl.fv);
+      this.nie[i] = Math.exp(0.5 * (this.Vn[i] + this.Vp[i])); bg[i] = (a * sl.dEgBgn + (1 - a) * sr.dEgBgn) / this.Vt;
     }
     const cs = C.bgnSplit.value;
     for (let i = 0; i < N - 1; i++) { this.bN[i] = cs * (bg[i + 1] - bg[i]); this.bP[i] = -(1 - cs) * (bg[i + 1] - bg[i]); }
   }
 
-  private refn(i: number, b: Bias) { return i > this.iB ? b.vce / Vt : 0; }
+  private refn(i: number, b: Bias) { return i > this.iB ? b.vce / this.Vt : 0; }
   phin(s: State) { return s.dn.map((d, i) => d + this.refn(i, s.bias)); }
-  phip(s: State) { const r = s.bias.vbe / Vt; return s.dp.map((d) => d + r); }
+  phip(s: State) { const r = s.bias.vbe / this.Vt; return s.dp.map((d) => d + r); }
   /** φn[i] − φn[i+1]，同參考側直接相減以避免抵消誤差 */
   private dphn(s: State, i: number) {
     const d = s.dn[i] - s.dn[i + 1];
-    return i === this.iB ? d - s.bias.vce / Vt : d;
+    return i === this.iB ? d - s.bias.vce / this.Vt : d;
   }
   carriers(s: State) {
-    const n = new Float64Array(this.N), p = new Float64Array(this.N), fp = s.bias.vbe / Vt;
+    const n = new Float64Array(this.N), p = new Float64Array(this.N), fp = s.bias.vbe / this.Vt;
     for (let i = 0; i < this.N; i++) {
       n[i] = Math.exp(s.psi[i] + this.Vn[i] - s.dn[i] - this.refn(i, s.bias));
       p[i] = Math.exp(s.dp[i] + fp - s.psi[i] + this.Vp[i]);
@@ -87,7 +90,7 @@ export class Device {
     const N = this.dop[i], ni = this.nie[i];
     const maj = 0.5 * (Math.abs(N) + Math.sqrt(N * N + 4 * ni * ni));
     const ln = N > 0 ? Math.log(maj) : 2 * Math.log(ni) - Math.log(maj);
-    return ln - this.Vn[i] + V / Vt;
+    return ln - this.Vn[i] + V / this.Vt;
   }
   /** 平衡態：只解 nonlinear Poisson 作為起點 */
   equilibrium(): State {
@@ -142,11 +145,11 @@ export class Device {
    * 不用 quasi-Fermi 梯度，因為在 |Δφ| > 1 Vt 的網格上會使 SG 通量變成非單調而無法收斂。
    */
   private diff(mu: number, du: number, h: number, vs: number, be: number): [number, number] {
-    if (!this.p.vsat) return [mu * Vt, 0];
+    if (!this.p.vsat) return [mu * this.Vt, 0];
     // r = μF/vsat；在 F → 0 附近平滑化，避免 β = 1 時 |F| 的折點讓 Newton 振盪
-    const k = (mu * Vt) / (h * vs), r0 = k * du, sm = 0.02, t = Math.sqrt(r0 * r0 + sm * sm), r = t - sm;
-    if (r < 1e-12) return [mu * Vt, 0];
-    const rb = Math.pow(r, be), D = mu * Vt * Math.pow(1 + rb, -1 / be);
+    const k = (mu * this.Vt) / (h * vs), r0 = k * du, sm = 0.02, t = Math.sqrt(r0 * r0 + sm * sm), r = t - sm;
+    if (r < 1e-12) return [mu * this.Vt, 0];
+    const rb = Math.pow(r, be), D = mu * this.Vt * Math.pow(1 + rb, -1 / be);
     return [D, ((-D * rb) / (1 + rb) / r) * (r0 / t) * k];
   }
   /** 每個 edge 的 Jn、Jp（單位 cm⁻²s⁻¹，乘 q 為 A/cm²，+x 方向的電流） */
@@ -156,7 +159,7 @@ export class Device {
     for (let i = 0; i < N - 1; i++) {
       const dps = s.psi[i + 1] - s.psi[i];
       const a = this.dphn(s, i), b = s.dp[i + 1] - s.dp[i];
-      const [Dn] = this.diff(this.mun[i], dps + Vn[i + 1] - Vn[i] - this.bN[i], h[i], C.vsatN.value, C.betaN.value), [Dp] = this.diff(this.mup[i], dps - Vp[i + 1] + Vp[i] - this.bP[i], h[i], C.vsatP.value, C.betaP.value);
+      const [Dn] = this.diff(this.mun[i], dps + Vn[i + 1] - Vn[i] - this.bN[i], h[i], this.vsN, C.betaN.value), [Dp] = this.diff(this.mup[i], dps - Vp[i + 1] + Vp[i] - this.bP[i], h[i], this.vsP, C.betaP.value);
       if (this.naiveFlux) {
         jn[i] = (Dn / h[i]) * (n[i + 1] * B(dps) - n[i] * B(-dps));
         jp[i] = (-Dp / h[i]) * (p[i + 1] * B(-dps) - p[i] * B(dps));
@@ -171,7 +174,7 @@ export class Device {
   private gummel(s: State, iters: number) {
     this.work();
     const { N, wa, wb, wc, wr, ww, h, vol, Vn, Vp, iB } = this;
-    const fpB = s.bias.vbe / Vt;
+    const fpB = s.bias.vbe / this.Vt;
     for (let k = 0; k < iters; k++) {
       this.poisson(s, 30, 1e-6);
       let { n, p } = this.carriers(s);
@@ -180,28 +183,28 @@ export class Device {
       // electron continuity（線性、M-matrix、保證正值）
       for (let i = 1; i < N - 1; i++) {
         const ul = s.psi[i] - s.psi[i - 1] + Vn[i] - Vn[i - 1], ur = s.psi[i + 1] - s.psi[i] + Vn[i + 1] - Vn[i];
-        const Dl = this.diff(this.mun[i - 1], ul - this.bN[i - 1], h[i - 1], C.vsatN.value, C.betaN.value)[0] / h[i - 1];
-        const Dr = this.diff(this.mun[i], ur - this.bN[i], h[i], C.vsatN.value, C.betaN.value)[0] / h[i];
+        const Dl = this.diff(this.mun[i - 1], ul - this.bN[i - 1], h[i - 1], this.vsN, C.betaN.value)[0] / h[i - 1];
+        const Dr = this.diff(this.mun[i], ur - this.bN[i], h[i], this.vsN, C.betaN.value)[0] / h[i];
         wa[i] = -Dl * B(-ul); wc[i] = -Dr * B(ur); wb[i] = Dr * B(-ur) + Dl * B(ul) + g[i] * p[i]; wr[i] = g[i] * this.nie[i] ** 2;
       }
       wa[0] = wc[0] = wa[N - 1] = wc[N - 1] = 0; wb[0] = wb[N - 1] = 1;
-      wr[0] = Math.exp(s.psi[0] + Vn[0]); wr[N - 1] = Math.exp(s.psi[N - 1] + Vn[N - 1] - s.bias.vce / Vt);
+      wr[0] = Math.exp(s.psi[0] + Vn[0]); wr[N - 1] = Math.exp(s.psi[N - 1] + Vn[N - 1] - s.bias.vce / this.Vt);
       tridiag(wa, wb, wc, wr, ww);
       for (let i = 1; i < N - 1; i++) s.dn[i] = s.psi[i] + Vn[i] - Math.log(wr[i]) - this.refn(i, s.bias);
       s.dn[0] = 0; s.dn[N - 1] = 0;
       n = Float64Array.from(wr);
       for (let i = 1; i < N - 1; i++) {
         const wl = s.psi[i] - s.psi[i - 1] - Vp[i] + Vp[i - 1], wr2 = s.psi[i + 1] - s.psi[i] - Vp[i + 1] + Vp[i];
-        const Dl = this.diff(this.mup[i - 1], wl - this.bP[i - 1], h[i - 1], C.vsatP.value, C.betaP.value)[0] / h[i - 1];
-        const Dr = this.diff(this.mup[i], wr2 - this.bP[i], h[i], C.vsatP.value, C.betaP.value)[0] / h[i];
+        const Dl = this.diff(this.mup[i - 1], wl - this.bP[i - 1], h[i - 1], this.vsP, C.betaP.value)[0] / h[i - 1];
+        const Dr = this.diff(this.mup[i], wr2 - this.bP[i], h[i], this.vsP, C.betaP.value)[0] / h[i];
         wa[i] = -Dl * B(wl); wc[i] = -Dr * B(-wr2); wb[i] = Dr * B(wr2) + Dl * B(-wl) + g[i] * n[i]; wr[i] = g[i] * this.nie[i] ** 2;
       }
       wa[iB] = wc[iB] = 0; wb[iB] = 1; wr[iB] = Math.exp(fpB - s.psi[iB] + Vp[iB]);
       wa[0] = wc[0] = wa[N - 1] = wc[N - 1] = 0; wb[0] = wb[N - 1] = 1;
-      wr[0] = Math.exp(-s.psi[0] + Vp[0]); wr[N - 1] = Math.exp(s.bias.vce / Vt - s.psi[N - 1] + Vp[N - 1]);
+      wr[0] = Math.exp(-s.psi[0] + Vp[0]); wr[N - 1] = Math.exp(s.bias.vce / this.Vt - s.psi[N - 1] + Vp[N - 1]);
       tridiag(wa, wb, wc, wr, ww);
       for (let i = 0; i < N; i++) s.dp[i] = Math.log(wr[i]) + s.psi[i] - Vp[i] - fpB;
-      s.dp[iB] = 0; s.dp[0] = -fpB; s.dp[N - 1] = s.bias.vce / Vt - fpB;
+      s.dp[iB] = 0; s.dp[0] = -fpB; s.dp[N - 1] = s.bias.vce / this.Vt - fpB;
       for (let i = 0; i < N; i++) if (!isFinite(s.dn[i]) || !isFinite(s.dp[i]) || !isFinite(s.psi[i])) return false;
     }
     return true;
@@ -213,7 +216,7 @@ export class Device {
     const s: State = { ...s0, psi: s0.psi.slice(), dn: s0.dn.slice(), dp: s0.dp.slice(), bias: { ...s0.bias }, converged: false, method: 'newton' };
     if (!this.nb.length) this.nb = [new Float64Array(N * 9), new Float64Array(N * 9), new Float64Array(N * 9), new Float64Array(N * 3)];
     const [A, D, U, R] = this.nb;
-    const vb = s.bias.vbe / Vt, vc = s.bias.vce / Vt;
+    const vb = s.bias.vbe / this.Vt, vc = s.bias.vce / this.Vt;
     s.dn[0] = 0; s.dn[N - 1] = 0; s.dp[0] = -vb; s.dp[N - 1] = vc - vb; s.dp[iB] = 0;
     const tau = this.p.tau, Cn = C.Cn.value, Cp = C.Cp.value;
     let prev = Infinity, small = 0;
@@ -228,7 +231,7 @@ export class Device {
         R[(i + 1) * 3] += fl; D[Rr] -= g; A[Rr] += g;
         // electron
         const u = dps + Vn[i + 1] - Vn[i], a = this.dphn(s, i);
-        const [Dn, dDn] = this.diff(this.mun[i], u - this.bN[i], h[i], C.vsatN.value, C.betaN.value);
+        const [Dn, dDn] = this.diff(this.mun[i], u - this.bN[i], h[i], this.vsN, C.betaN.value);
         const kn = Dn / h[i], nl = n[i], nr = n[i + 1], Bm = B(-u), Bp = B(u), gg = nr * dB(u) + nl * dB(-u);
         const base = nl * Bm * Math.expm1(a), jn = kn * base, ex = (dDn / h[i]) * base;
         const jr = kn * (nr * Bp + gg) + ex, jl = -kn * (nl * Bm + gg) - ex, fr = -kn * nr * Bp, flL = kn * nl * Bm;
@@ -236,7 +239,7 @@ export class Device {
         R[(i + 1) * 3 + 1] += jn; D[Rr + 3] -= jr; A[Rr + 3] -= jl; D[Rr + 4] -= fr; A[Rr + 4] -= flL;
         // hole
         const w = dps - Vp[i + 1] + Vp[i], b = s.dp[i + 1] - s.dp[i];
-        const [Dh, dDh] = this.diff(this.mup[i], w - this.bP[i], h[i], C.vsatP.value, C.betaP.value);
+        const [Dh, dDh] = this.diff(this.mup[i], w - this.bP[i], h[i], this.vsP, C.betaP.value);
         const kp = Dh / h[i], pl = p[i], pr = p[i + 1], Wm = B(-w), Wp = B(w), hh = pr * dB(-w) + pl * dB(w);
         const bs = -pl * Wp * Math.expm1(b), jp = kp * bs, eh = (dDh / h[i]) * bs;
         const qr = kp * (pr * Wm + hh) + eh, ql = -kp * (pl * Wp + hh) - eh, hr = -kp * pr * Wm, hl = kp * pl * Wp;
@@ -331,7 +334,7 @@ export class Device {
     return s;
   }
   private predict(s: State, b: Bias): State {
-    const N = this.N, dvb = (b.vbe - s.bias.vbe) / Vt, dvc = (b.vce - s.bias.vce) / Vt;
+    const N = this.N, dvb = (b.vbe - s.bias.vbe) / this.Vt, dvc = (b.vce - s.bias.vce) / this.Vt;
     const { n, p } = this.carriers(s);
     let e0 = this.iE, e1 = this.iE, c0 = this.iC, c1 = this.iC;
     while (e0 > 0 && n[e0] < 0.5 * this.dop[0]) e0--;
@@ -358,7 +361,7 @@ export class Device {
     const fn = this.phin(s);
     for (let i = 0; i < N - 1; i++) {
       const u = s.psi[i + 1] - s.psi[i] + this.Vn[i + 1] - this.Vn[i];
-      const D = this.diff(this.mun[i], u - this.bN[i], h[i], C.vsatN.value, C.betaN.value)[0];
+      const D = this.diff(this.mun[i], u - this.bN[i], h[i], this.vsN, C.betaN.value)[0];
       r[i] = (h[i] / (D * B(-u) * n[i])) * Math.exp(-fn[i]); tot += r[i];
     }
     // w: emitter 0 → collector 1
@@ -383,8 +386,8 @@ export class Device {
 
   /** 能帶（eV，以 emitter Fermi level = 0） */
   bands(s: State) {
-    const N = this.N, Ec = new Float64Array(N), Ev = new Float64Array(N), a = Vt * Math.log(C.Nc.value / ni0), b = Vt * Math.log(C.Nv.value / ni0);
-    for (let i = 0; i < N; i++) { Ec[i] = -s.psi[i] * Vt + a - this.dEc[i]; Ev[i] = -s.psi[i] * Vt - b + this.dEv[i]; }
-    return { Ec, Ev, Efn: this.phin(s).map((v) => -v * Vt), Efp: this.phip(s).map((v) => -v * Vt) };
+    const N = this.N, Ec = new Float64Array(N), Ev = new Float64Array(N), dos = (this.T / 300) ** C.dosT.value, a = this.Vt * Math.log((C.Nc.value * dos) / this.ni0), b = this.Vt * Math.log((C.Nv.value * dos) / this.ni0);
+    for (let i = 0; i < N; i++) { Ec[i] = -s.psi[i] * this.Vt + a - this.dEc[i]; Ev[i] = -s.psi[i] * this.Vt - b + this.dEv[i]; }
+    return { Ec, Ev, Efn: this.phin(s).map((v) => -v * this.Vt), Efp: this.phip(s).map((v) => -v * this.Vt) };
   }
 }

@@ -85,7 +85,7 @@ export const QAS: QA[] = [
     short: '會有回饋，但電阻壓降是負回饋，只會讓外加 V_BE 的一部分「用不到」，不會失控。數值解已同時滿足兩者，看到的就是平衡後的結果。',
     book: `${T} 6.3：端點電壓與 junction 電壓的差來自 emitter 與 base 的串聯電阻壓降。`,
     tex: [r`V_{BE,\mathrm{junction}} = V_{BE} - I_E r_E - I_B r_B`],
-    infer: 'I_C 上升 → 壓降上升 → 內部 V_BE 下降 → I_C 受抑制。只有加上自熱（溫度上升使 I_C 增加）才可能變成正回饋；本工具固定 300 K，沒有這一項。',
+    infer: 'I_C 上升 → 壓降上升 → 內部 V_BE 下降 → I_C 受抑制。加上自發熱（溫度上升使 I_C 增加）才可能變成正回饋；左側「自發熱」開啟後可以看到，散熱跟不上時會熱失控。',
     proof: '看 band diagram 中 emitter 的 Efn：高電流時，它從 contact 到 junction 出現傾斜，傾斜量就是 emitter 內的壓降。', acts: [{ label: '看 emitter 內 Efn 傾斜', preset: 'A', bias: { vbe: 0.98, vce: 1.98 }, pos: 'band', el: 'gummel', zoom: 'all' }] },
   { id: 'output', topic: 'Collector 與高電流', q: 'N_C 變化對 output characteristics 的影響是什麼？',
     short: '低 N_C：saturation 轉折變圓、需要更大的 V_CE 才進 forward-active（quasi-saturation）。高 N_C：轉折陡，但 C-B depletion 往 base 內推較多，低電流 V_A 下降。',
@@ -124,7 +124,7 @@ export const QAS: QA[] = [
   { id: 'nonideal', topic: '接面基礎', q: 'BJT 有哪些 non-ideal effect？在這個 App 裡哪裡看得到？',
     short: 'Early effect（Output）、high-level injection 與 Kirk effect（Gummel、β、f_T）、低電流 E-B recombination（Gummel 左端的 I_B）、BGN（可開關）、heterojunction barrier（Band diagram）。',
     book: `${T} 第 6.3 節、Neamen 第 12.4 節、${C} 第 6 章。`,
-    infer: '看不到的：avalanche、punch-through 後的 breakdown、emitter current crowding、自熱、tunneling。這些需要 2D 或額外模型。',
+    infer: '看不到的：avalanche、punch-through 後的 breakdown、emitter current crowding、tunneling。自發熱可由左側開關開啟（均溫、單一熱阻）。其餘需要 2D 或額外模型。',
     acts: [{ label: '低電流 I_B 非理想（τ 0.1 ns）', preset: 'B', p: { tau: 1e-10 }, ref: { preset: 'B', p: {}, name: 'τ 100 ns' }, compare: true, bias: { vbe: 0.45, vce: 1.45 }, el: 'gummel', pos: 'recomb' }, { label: 'BGN 關對開', preset: 'B', p: { bgn: false }, ref: { preset: 'B', p: {}, name: 'BGN 開' }, compare: true, bias: { vbe: 0.65, vce: 1.65 }, el: 'beta' }] },
 ];
 export const OUT_OF_SCOPE = 'FinFET、FDSOI、NIO 的 HCI 與 LDD、i-layer 等提問屬於 MOSFET 與 2D 問題，這個 1D BJT 求解器無法回答，因此沒有放進來。';

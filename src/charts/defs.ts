@@ -11,7 +11,7 @@ export const POS_CHARTS = [
   ['band', 'Band diagram'], ['np', 'n／p'], ['ge', 'Ge profile'], ['dop', 'Doping'], ['field', 'E-field'], ['recomb', 'Recombination'], ['charge', 'Δn／Δp（電容）'],
 ] as const;
 export const EL_CHARTS = [
-  ['gummel', 'Gummel'], ['output', 'Output'], ['beta', 'β'], ['ft', 'f_T'], ['cap', '電容'], ['tau', 'τ_EC 分解'], ['ibp', 'I_B 組成'],
+  ['gummel', 'Gummel'], ['output', 'Output'], ['beta', 'β'], ['ft', 'f_T'], ['cap', '電容'], ['tau', 'τ_EC 分解'], ['ibp', 'I_B 組成'], ['tj', 'T_j'],
 ] as const;
 export type PosKey = (typeof POS_CHARTS)[number][0]; export type ElKey = (typeof EL_CHARTS)[number][0];
 
@@ -52,10 +52,11 @@ export function elSpec(k: ElKey, c: ElCtx): Spec {
     case 'tau': { const n = ['τ_E', 'τ_EB', 'τ_B', 'τ_BC', 'τ_C'], cs = [COL.c, COL.h, COL.e, COL.m, COL.d];
       return { ...icx, x: [1e-2, 20], title: 'τ_EC 各區貢獻', yLabel: '時間（ps）', ylog: true, minDecades: 5, series: n.flatMap((s, i) => [{ name: s, color: cs[i], x: ic(D), y: D.map((r) => (r.tau[i] ?? NaN) * 1e12) }, ...(R.length ? [{ name: '', color: cs[i], x: ic(R), y: R.map((r) => (r.tau[i] ?? NaN) * 1e12), ref: true, width: 1.2 }] : [])]), height: 260, note: `τ_EB、τ_BC 是 depletion region 充電時間。${R.length ? `虛線為${c.refName}。` : ''}` }; }
     case 'ibp': return { title: `I_B 去了哪裡（${cb}）`, xLabel: 'V_BE（V）', yLabel: '電流（A，1 µm²）', ylog: true, minDecades: 9, series: [...mk('注入 emitter', COL.h, (r) => r.ibp[0]), ...mk('base 內復合', COL.e, (r) => r.ibp[1]), ...mk('collector 內復合', COL.c, (r) => r.ibp[2])], marks: [{ x: c.vbe, label: '目前偏壓' }], height: 250 };
+    case 'tj': return { title: `接面溫度 T_j（${cb}）`, xLabel: 'V_BE（V）', yLabel: 'T_j（K）', series: mk('T_j', COL.h, (r) => r.tj), marks: [{ x: c.vbe, label: '目前偏壓' }], height: 250, y: [...D, ...R].every((r) => !(r.tj > 301)) ? [295, 310] : undefined, note: c.p.selfHeat ? `T_j = 300 K + R_th·P，R_th = ${c.p.rth.toPrecision(3)} K/W，整個元件均溫。曲線中斷處為熱失控。` : '自發熱目前關閉，元件固定 300 K。請在左側「自發熱」開啟。' };
     case 'output': {
       const nf = (o: OutCurve) => (c.norm ? 1 / (o.pts.find((q) => Math.abs(q.vce - 1) < 0.01)?.ic || NaN) : 1e3);
       const conv = (l: OutCurve[], ref: boolean): Series[] => l.map((o, i) => ({ name: i === 0 ? (ref ? c.refName : '目前元件') : '', color: ref ? COL.h : COL.e, x: o.pts.map((q) => q.vce), y: o.pts.map((q) => q.ic * nf(o)), ref, width: i === 2 ? 2.4 : 1.4, label: ref || c.norm ? undefined : o.label.replace('I_B ', '') }));
-      return { title: c.outMode === 'vbe' ? 'Output curve（固定 V_BE）' : 'Output curve（固定 I_B）', xLabel: 'V_CE（V）', yLabel: c.norm ? 'I_C／I_C(V_CE = 1 V)' : 'I_C（mA，1 µm²）', series: [...conv(c.o?.dev ?? [], false), ...conv(c.showRef ? c.o?.ref ?? [] : [], true)], marks: [{ x: c.vce, label: '目前 V_CE' }], height: 260, y: c.norm ? [0, 1.4] : undefined };
+      return { title: c.outMode === 'vbe' ? 'Output curve（固定 V_BE）' : 'Output curve（固定 I_B）', xLabel: 'V_CE（V）', yLabel: c.norm ? 'I_C／I_C(V_CE = 1 V)' : 'I_C（mA，1 µm²）', series: [...conv(c.o?.dev ?? [], false), ...conv(c.showRef ? c.o?.ref ?? [] : [], true)], marks: [{ x: c.vce, label: '目前 V_CE' }], height: 260, y: c.norm && !c.p.selfHeat ? [0, 1.4] : undefined, note: c.p.selfHeat ? (c.outMode === 'vbe' ? '含自發熱：V_CE 越大功率越高，溫度上升使 I_C 繼續增加；曲線中斷處為熱失控。' : '含自發熱：I_B 目標取 300 K 的解，因此開與關的 I_B 相同。β 隨溫度下降時，I_C 會隨 V_CE 下降。') : undefined };
     }
   }
 }
@@ -64,11 +65,11 @@ export function toCsv(point: PointResult | null, g: ElCtx['g'] | null, o: ElCtx[
   if (point) {
     if (!point.ok) L.push('# WARNING: operating point NOT converged; profile omitted');
     else {
-      const q = point.profile; L.push(`# params: ${JSON.stringify(point.params)}`, `# bias: VBE=${point.metrics.bias.vbe} V, VCE=${point.metrics.bias.vce} V`, `# IC=${point.metrics.ic} A, IB=${point.metrics.ib} A, beta=${point.metrics.beta}, VA=${point.metrics.va} V, tauB=${point.metrics.tauB} s, fT=${point.metrics.fT} Hz`, '[profile]', 'x_nm,Ge,Nd-Na_cm-3,Ec_eV,Ev_eV,Efn_eV,Efp_eV,n_cm-3,p_cm-3,SRH_cm-3s-1,Auger_cm-3s-1');
+      const q = point.profile; L.push(`# params: ${JSON.stringify(point.params)}`, `# bias: VBE=${point.metrics.bias.vbe} V, VCE=${point.metrics.bias.vce} V`, `# IC=${point.metrics.ic} A, IB=${point.metrics.ib} A, beta=${point.metrics.beta}, VA=${point.metrics.va} V, tauB=${point.metrics.tauB} s, fT=${point.metrics.fT} Hz, Tj=${point.metrics.tj} K, P=${point.metrics.pow} W`, '[profile]', 'x_nm,Ge,Nd-Na_cm-3,Ec_eV,Ev_eV,Efn_eV,Efp_eV,n_cm-3,p_cm-3,SRH_cm-3s-1,Auger_cm-3s-1');
       for (let i = 0; i < q.x.length; i++) L.push([q.x[i], q.ge[i], q.dop[i], q.Ec[i], q.Ev[i], q.Efn[i], q.Efp[i], q.n[i], q.p[i], q.srh[i], q.aug[i]].map((v) => +v.toPrecision(8)).join(','));
     }
   }
-  if (g) for (const [n, r] of [['device', g.dev], ['reference', g.ref]] as const) { L.push(`[gummel ${n}]`, 'VBE_V,converged,IC_A,IB_A,beta,fT_Hz,gm_S,Cin_F,Cdiff_F,Cdep_F'); for (const v of r) L.push([v.vbe.toFixed(3), v.ok ? 1 : 0, v.ic, v.ib, v.beta, v.fT, v.gm, v.cin, v.cdiff, v.cdep].join(',')); }
-  if (o) for (const [n, r] of [['device', o.dev], ['reference', o.ref]] as const) { L.push(`[output ${n}]`, 'curve,VCE_V,converged,IC_A'); for (const c of r) for (const v of c.pts) L.push([c.label, v.vce.toFixed(3), v.ok ? 1 : 0, v.ic].join(',')); }
+  if (g) for (const [n, r] of [['device', g.dev], ['reference', g.ref]] as const) { L.push(`[gummel ${n}]`, 'VBE_V,converged,IC_A,IB_A,beta,fT_Hz,gm_S,Cin_F,Cdiff_F,Cdep_F,Tj_K'); for (const v of r) L.push([v.vbe.toFixed(3), v.ok ? 1 : 0, v.ic, v.ib, v.beta, v.fT, v.gm, v.cin, v.cdiff, v.cdep, v.tj].join(',')); }
+  if (o) for (const [n, r] of [['device', o.dev], ['reference', o.ref]] as const) { L.push(`[output ${n}]`, 'curve,VCE_V,converged,IC_A,Tj_K'); for (const c of r) for (const v of c.pts) L.push([c.label, v.vce.toFixed(3), v.ok ? 1 : 0, v.ic, v.tj].join(',')); }
   return L.join('\n');
 }
