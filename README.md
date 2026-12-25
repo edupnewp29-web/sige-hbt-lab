@@ -67,6 +67,21 @@ $$
 - 沒有收斂就顯示「未收斂」，不顯示曲線、不沿用舊結果；sweep 中未收斂的點以斷線表示。
 - 部分 base 很輕或很薄的元件在高 V_CB 下會 punch-through，I–V 變成 S 形，同一偏壓有兩個都滿足守恆的穩態解。一般 continuation 會停在折返點，此時改由 V_CE = 0 的飽和態往上求解；收斂條件不變，狀態列會註明「由飽和側求得，此偏壓可能有多重穩態解」。`tests/bistable.test.ts` 是對應的測試。
 
+## 預設元件：IHP 先進 SiGe HBT
+
+開啟頁面時的預設元件（preset IHP，V_BE 0.85 V、V_CE 1.25 V）以 IHP 公開資料建立。
+
+- IHP 目前對外提供的最高性能製程是 **SG13G3Cu**：f_T／f_max 470／650 GHz（[IHP MPW 價目頁](https://www.ihp-microelectronics.com/services/research-and-prototyping-service/mpw-prototyping-service/schedule-price-list)）、BV_CEO 1.5 V、emitter 寬 110 nm（IHP FSiC 2024 簡報）。
+- **SG13G3Cu 的垂直剖面沒有公開。** 預設值改用 IHP 發表的先進 HBT 實測 SIMS 剖面（[Rücker & Heinemann, “SiGe HBT Technology”](https://www.riverpublishers.com/pdf/ebook/chapter/RP_9788793519602C1.pdf)，Fig. 1.17–1.18）讀圖後換算成矩形等效，因此**不是 SG13G3Cu 的實際剖面**。
+- 逐項數值、性質（讀圖換算或推估）與來源在 [`src/content/ihp.ts`](src/content/ihp.ts)，網頁頁尾也有同一張表。Emitter 濃度與厚度為推估，會直接影響 β。
+
+| 對照（只報告、不設門檻） | 本 App | 文獻 |
+|---|---|---|
+| 1D peak f_T（V_CE 1.25 V） | 432 GHz（15 mA/µm²） | 1D BTE 約 650 GHz（約 20 mA/µm²，讀圖） |
+| 零偏壓 intrinsic R_B,sheet | 2.69 kΩ/□ | 2.5–2.9 kΩ/□（[Rücker & Heinemann 2018](https://doi.org/10.1088/1361-6641/aade64)，Table 1） |
+
+f_T 偏低是因為 drift-diffusion 不含 velocity overshoot，剖面也經過簡化。它與 SG13G3Cu 的 470 GHz 相近只是巧合，因為實測值含本模型沒有的寄生與自發熱。
+
 ## 係數與來源
 
 全部集中在 [`src/physics/constants.ts`](src/physics/constants.ts)，每項附單位與來源，網頁底部「係數與來源」也會列出。
@@ -90,7 +105,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 - Preset C 也加上與 A、B 相同的 100 nm n⁺ subcollector。
 - 由上述 E_g、N_c、N_v 算得 n_i 約 1.07e10 cm⁻³；Sze 列的實驗值為 9.65e9 cm⁻³。為了自洽，採計算值。
-- Velocity saturation 預設關閉；開啟後才會看到以 v_sat 決定的 Kirk effect。
+- Velocity saturation 在 IHP 預設中開啟，在 A、B、C 中關閉；開啟後才會看到以 v_sat 決定的 Kirk effect。驅動電場取靜電場加 Ge 漸變電場，不含 abrupt junction 的 BGN 跳階（v1.3.0 修正；先前會產生非物理阻力，使 IHP 預設的網格誤差達 11.5%）。
 - 面積固定 1 µm²，沒有任何 extrinsic 電阻與電容，因此 f_T 會高於實際元件。
 - Doping 高於約 1e19 cm⁻³ 時，Boltzmann statistics 只是近似。
 - Strain 警告只適合判斷量級。
@@ -98,7 +113,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 ## 驗證結果
 
-2026-12-25 於 Windows 11、Node 24.24.0 執行。`npm test`：7 個檔案、40 項測試全數通過。
+2026-12-25 於 Windows 11、Node 24.24.0 執行。`npm test`：8 個檔案、44 項測試全數通過。
 
 | 檢查 | Preset A | Preset B | Preset C | 門檻 |
 |---|---|---|---|---|
@@ -113,6 +128,8 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 | Gummel 對 Newton 最大差 | 1.4e-13 | 2.0e-13 | 3.3e-13 | < 1e-4 |
 | I_C 對 Kroemer 積分 | 0.09% | 0.06% | 0.04% | < 15% |
 | τ_B 對 W²／(2D_n) | – | 9.8% | 9.2% | < 30%（自訂） |
+
+IHP 預設：網格加倍後 I_C 變化 0.337%、I_B 0.109%；E-B built-in potential 誤差 0.023%；Gummel 對 Newton 7.8e-15；I_C 對 Kroemer 積分 0.05%（該式假設低電場 mobility，比對時關閉 velocity saturation）。
 
 SiGe 對 Si（Preset A 對 B，V_BE 0.65 V、V_CE 1.65 V）：
 
@@ -136,7 +153,7 @@ SiGe 對 Si（Preset A 對 B，V_BE 0.65 V、V_CE 1.65 V）：
 
 - 介面上 15 個滑桿逐一推到最小與最大：30 種狀態全部收斂。
 - 隨機極端參數：1,200 組（含介面未開放的尺寸參數）與 4,405 組（介面範圍，偏重最高偏壓），共 0 組未收斂（當時 Ge 上限為 25%）。
-- 放寬到 40% 後另跑 3,029 組（2,306 組 Ge 超過 25%，含各模型選項與三種偏壓），0 組未收斂。這是抽樣結果，不保證所有組合都收斂。
+- 放寬到 40% 後另跑 3,029 組（2,306 組 Ge 超過 25%，含各模型選項與三種偏壓），0 組未收斂。v1.3.0 擴大滑桿範圍後再跑 2,687 組，0 組未收斂。這是抽樣結果，不保證所有組合都收斂。
 - 單一偏壓點通常幾毫秒，最慢約 0.7 秒（同時執行 8 個程序時量得）。
 
 ### 瀏覽器檢查

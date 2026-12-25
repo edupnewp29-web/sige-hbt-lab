@@ -24,7 +24,7 @@ export class GeEditor {
     else if (i === 0) this.on({ geRamp: cl(j.je + p.geOffE - x, 1, 30) }); else this.on({ geRamp: cl(x - (j.jc + p.geOffC), 1, 30) });
   }
   set(p: DeviceParams) {
-    this.p = p; const j = junctions(p), pad = Math.max(35, p.Wb * 0.4); if (this.drag < 0) this.dom = [Math.max(0, j.je - pad), j.jc + Math.max(pad, p.geOffC + 35)];
+    this.p = p; const j = junctions(p), pad = Math.max(Math.min(35, p.Wb + 8), p.Wb * 0.4); if (this.drag < 0) this.dom = [Math.max(0, j.je - Math.max(pad, p.geRamp - p.geOffE + 5)), Math.min(j.L, j.jc + Math.max(pad, p.geOffC + p.geRamp + 5))];
     const k = geKnots(p), X = (v: number) => this.X(v).toFixed(1), Y = (v: number) => this.Y(v).toFixed(1), f = document.activeElement?.getAttribute('data-k');
     let s = ''; for (const g of [0, 0.1, 0.2, 0.3, 0.4]) s += `<line class="grid" x1="${M.l}" x2="${W - M.r}" y1="${Y(g)}" y2="${Y(g)}"/><text class="tick" x="${M.l - 4}" y="${+Y(g) + 4}" text-anchor="end">${Math.round(g * 100)}%</text>`;
     s += `<rect class="r-x" x="${M.l}" y="${Y(GE_MAX)}" width="${W - M.l - M.r}" height="${+Y(GE_TRUST) - +Y(GE_MAX)}"/><text class="tick" x="${M.l + 4}" y="${+Y(GE_TRUST) - 4}">外插</text>`;

@@ -1,8 +1,9 @@
 import { EL_CHARTS, POS_CHARTS, elSpec, posSpec, toCsv, type ElCtx, type ElKey, type PosKey } from '../charts/defs';
 import { Plot } from '../charts/plot';
 import { COEF } from '../physics/constants';
-import { PRESETS, noGe, type Bias, type DeviceParams } from '../physics/params';
+import { DEFAULT_BIAS, DEFAULT_PRESET, PRESETS, noGe, type Bias, type DeviceParams, type PresetKey } from '../physics/params';
 import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
+import { IHP_NOTE, IHP_ROWS, IHP_SPEC } from '../content/ihp';
 import { RELEASES, VERSION, VERSION_DATE } from '../content/version';
 import type { Action } from '../content/types';
 import { Scene3D } from '../three/scene';
@@ -17,7 +18,7 @@ const MODES: [Mode, string][] = [['explore', '探索'], ['compare', '比較'], [
 const DISCLAIMER = '這是 1D 教學與概念驗證工具，不包含 2D current crowding、extrinsic base resistance、parasitic capacitance、avalanche breakdown、velocity overshoot 與 tunneling，不能取代商用 TCAD，也不能用來預測實際製程的 f_T。';
 
 export class App {
-  private p: DeviceParams = { ...PRESETS.A }; private bias: Bias = { vbe: 0.75, vce: 1.5 }; private preset = 'A';
+  private p: DeviceParams = { ...PRESETS[DEFAULT_PRESET] }; private bias: Bias = { ...DEFAULT_BIAS }; private preset: string = DEFAULT_PRESET;
   private refP: DeviceParams | null = null; private refName = 'Si BJT';
   private mode: Mode = 'explore'; private pos: PosKey = 'band'; private el: ElKey = 'gummel'; private zoom: 'base' | 'all' = 'base'; private out: 'vbe' | 'ib' = 'vbe'; private norm = false; private overlay = true;
   private pt: { dev: PointResult; ref: PointResult } | null = null; private g: { dev: SweepRow[]; ref: SweepRow[] } | null = null; private o: { dev: OutCurve[]; ref: OutCurve[] } | null = null;
@@ -42,7 +43,7 @@ export class App {
     left.body.append(this.params.el);
     right.body.append(h('div', { class: 'slides' }, h('div', { class: 'card' }, h('h3', {}, '沿位置 x'), this.posChips, this.posPlot.el), h('div', { class: 'card' }, h('h3', {}, '電性'), this.elChips, this.elPlot.el)));
     this.panels = [left, right, this.mp];
-    const foot = h('footer', { class: 'foot' }, h('p', {}, rich(DISCLAIMER)), h('details', {}, h('summary', {}, `版本紀錄（目前 v${VERSION}）`), h('ul', { class: 'rel' }, ...RELEASES.map((r) => h('li', {}, h('b', {}, `v${r.v}`), `　${r.date}　${r.notes}`)))), h('details', {}, h('summary', {}, '係數與來源'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['說明', '數值', '單位', '來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...Object.values(COEF).map((c) => h('tr', {}, h('td', {}, c.desc), h('td', {}, String(c.value)), h('td', {}, c.unit), h('td', {}, c.src))))))));
+    const foot = h('footer', { class: 'foot' }, h('p', {}, rich(DISCLAIMER)), h('details', {}, h('summary', {}, `版本紀錄（目前 v${VERSION}）`), h('ul', { class: 'rel' }, ...RELEASES.map((r) => h('li', {}, h('b', {}, `v${r.v}`), `　${r.date}　${r.notes}`)))), h('details', { id: 'ihp-src' }, h('summary', {}, 'IHP 預設元件：規格、來源與推估'), h('p', {}, IHP_NOTE), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['參數', '採用值', '性質', '說明與來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...IHP_ROWS.map((r) => h('tr', {}, ...r.map((t) => h('td', {}, rich(t)))))))), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['公開數據（實測或文獻模擬）', '數值', '來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...IHP_SPEC.map((r) => h('tr', {}, ...r.map((t) => h('td', {}, rich(t))))))))), h('details', {}, h('summary', {}, '係數與來源'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['說明', '數值', '單位', '來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...Object.values(COEF).map((c) => h('tr', {}, h('td', {}, c.desc), h('td', {}, String(c.value)), h('td', {}, c.unit), h('td', {}, c.src))))))));
     root.append(top, h('main', { class: 'grid' }, left.el, h('div', { class: 'center' }, h('div', { class: 'stagebox' }, stage, this.metrics, this.lookBar, this.cur3d), this.mp.el), right.el), foot, this.tabs);
     this.scene = new Scene3D(stage, (x) => { this.cursor(x); this.posPlot.setCursor(x); });
     this.drawLook(); const m0 = location.hash.slice(1) as Mode; this.setMode(MODES.some((v) => v[0] === m0) ? m0 : 'explore'); this.solve(true);
@@ -61,8 +62,8 @@ export class App {
     this.drawChips(); this.drawAll();
   }
   private get showRef() { return this.mode === 'compare' || this.overlay; }
-  private reset() { this.p = { ...PRESETS.A }; this.bias = { vbe: 0.75, vce: 1.5 }; this.preset = 'A'; this.refP = null; this.refName = 'Si BJT'; this.pos = 'band'; this.el = 'gummel'; this.zoom = 'base'; this.out = 'vbe'; this.norm = false; this.overlay = true; this.scene.reset(); this.drawChips(); this.solve(); }
-  private applyPreset(k: 'A' | 'B' | 'C') { this.p = { ...PRESETS[k] }; this.preset = k; this.solve(); }
+  private reset() { this.p = { ...PRESETS[DEFAULT_PRESET] }; this.bias = { ...DEFAULT_BIAS }; this.preset = DEFAULT_PRESET; this.refP = null; this.refName = 'Si BJT'; this.pos = 'band'; this.el = 'gummel'; this.zoom = 'base'; this.out = 'vbe'; this.norm = false; this.overlay = true; this.scene.reset(); this.drawChips(); this.solve(); }
+  private applyPreset(k: PresetKey) { if (k === DEFAULT_PRESET) this.bias = { ...DEFAULT_BIAS }; this.p = { ...PRESETS[k] }; this.preset = k; this.solve(); }
   private set(d: { p?: Partial<DeviceParams>; bias?: Partial<Bias> }) { if (d.p) { this.p = { ...this.p, ...d.p }; this.preset = ''; } if (d.bias) this.bias = { ...this.bias, ...d.bias }; this.solve(); }
   private action(a: Action) {
     if (a.preset) { this.p = { ...PRESETS[a.preset] }; this.preset = a.p ? '' : a.preset; } if (a.p) this.p = { ...this.p, ...a.p }; if (a.bias) this.bias = { ...this.bias, ...a.bias };

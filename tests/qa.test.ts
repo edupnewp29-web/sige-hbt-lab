@@ -19,11 +19,11 @@ it('N_C：低電流不影響 I_B；高電流影響 I_C', () => {
   const a = m({ Nc: 1e16 }), b = m({ Nc: 1e18 }); near(a.ib, b.ib, 0.01); near(a.ib, 2.4e-9); near(b.va, 24);
   const H = { vbe: 0.9, vce: 1.9 }, c = m({ vsat: true }, H), d = m({ vsat: true, Nc: 1e18 }, H);
   near(c.ic, 2.43e-3); near(c.beta, 71); near(d.ic, 8.28e-3); near(d.beta, 291); near(c.ib, 34.2e-6); near(d.ib, 28.4e-6); near(c.ibp[1], 0.77e-6); expect(c.ibp[0] / c.ib).toBeGreaterThan(0.96);
-  const e = m({ vsat: true, geOffC: 40 }, H); near(c.tauB, 10.1e-12); near(e.tauB, 4.9e-12); expect(e.ic).toBeGreaterThan(c.ic);
+  const e = m({ vsat: true, geOffC: 40 }, H); near(c.tauB, 10.1e-12); near(e.tauB, 4.8e-12); expect(e.ic).toBeGreaterThan(c.ic);
 });
 it('高注入：R_B 下降、β 下降；I_B 不因 modulation 上升', () => { const a = m({}), b = m({}, { vbe: 0.95, vce: 1.95 }); near(a.rbs, 5357); near(b.rbs, 1334); near(b.beta, 51); });
 it('Output curve 轉折', () => {
-  for (const [n, t] of [[1e16, 0.64], [1e17, 0.89], [1e18, 0.95]]) { const c = [...outputSweep({ ...A, Nc: n, vsat: true }, { vbe: 0.8, vce: 1 }, 'vbe')][2].pts, g = (v: number) => c.find((p) => Math.abs(p.vce - v) < 1e-6)!.ic; near(g(0.15) / g(0.6), t, 0.03); }
+  for (const [n, t] of [[1e16, 0.63], [1e17, 0.91], [1e18, 0.96]]) { const c = [...outputSweep({ ...A, Nc: n, vsat: true }, { vbe: 0.8, vce: 1 }, 'vbe')][2].pts, g = (v: number) => c.find((p) => Math.abs(p.vce - v) < 1e-6)!.ic; near(g(0.15) / g(0.6), t, 0.03); }
 });
 it('f_T peak 的電容與 C_te 隨 V_BE 上升', () => {
   const r = [...gummelSweep(A, 1, 0.8, 0.9, 0.01)].reduce((a, b) => (b.fT > a.fT ? b : a)); near(r.fT, 163e9); near(r.cdiff, 64e-15); near(r.cdep, 37e-15); near(r.gm, 0.103);

@@ -1,7 +1,7 @@
 import { Vt, ni0 } from '../physics/constants';
-import { PRESET_A, PRESET_B, PRESET_C, type DeviceParams } from '../physics/params';
+import { PRESET_A, PRESET_B, PRESET_C, PRESET_IHP, type DeviceParams } from '../physics/params';
 import { Device, type State } from './device';
-import { analyticRatios, baseTransit, earlyVoltage, interp, kroemerIc, neutralBase } from './extract';
+import { analyticRatios, baseSheet, baseTransit, earlyVoltage, interp, kroemerIc, neutralBase, smallSignal } from './extract';
 
 export interface Check {
   id: string; group: '基本' | 'SiGe 對 Si' | '交叉檢查'; name: string;
@@ -31,7 +31,7 @@ export function currentUniformity(d: Device, s: State) {
 }
 
 type Fn = () => Check[];
-const each = (f: (n: string, p: DeviceParams) => Check): Check[] => [f('A', PRESET_A), f('B', PRESET_B), f('C', PRESET_C)];
+const each = (f: (n: string, p: DeviceParams) => Check): Check[] => [f('IHP', PRESET_IHP), f('A', PRESET_A), f('B', PRESET_B), f('C', PRESET_C)];
 
 export const VALIDATIONS: { id: string; title: string; run: Fn }[] = [
   { id: 'eq', title: '平衡態', run: () => each((n, p) => {
@@ -119,9 +119,10 @@ export const VALIDATIONS: { id: string; title: string; run: Fn }[] = [
     return [{ id: 'ibsrc', group: 'SiGe 對 Si', info: true, pass: true, name: 'I_B 組成（emitter hole 注入／E-B 區 recombination／base 與 collector recombination）',
       value: `A：${pct(a.inj, 1)}／${pct(a.sc, 1)}／${pct(a.base, 1)}；B：${pct(b.inj, 1)}／${pct(b.sc, 1)}／${pct(b.base, 1)}`, target: '只報告' }];
   } },
-  { id: 'kroemer', title: 'Moll–Ross／Kroemer 積分', run: () => each((n, p) => {
-    const d = new Device(p), s = d.solve({ vbe: 0.6, vce: 1.6 }), ic = d.currents(s).ic, k = kroemerIc(d, s);
-    return { id: `kro-${n}`, group: (n === 'C' ? '交叉檢查' : 'SiGe 對 Si') as Check['group'], name: `I_C 對 Moll–Ross／Kroemer 積分（${n}，V_BE 0.6 V）`, value: `${e(ic)} A`, target: `${e(k)} A（誤差 < 15%）`, error: pct(rel(ic, k)), pass: rel(ic, k) < 0.15 };
+  { id: 'kroemer', title: 'Moll–Ross／Kroemer 積分', run: () => each((n, p0) => {
+    // 解析積分假設低電場 mobility，因此比對時關閉 velocity saturation（只有 IHP 預設原本開啟）
+    const p = { ...p0, vsat: false }, d = new Device(p), s = d.solve({ vbe: 0.6, vce: 1.6 }), ic = d.currents(s).ic, k = kroemerIc(d, s);
+    return { id: `kro-${n}`, group: (n === 'C' ? '交叉檢查' : 'SiGe 對 Si') as Check['group'], name: `I_C 對 Moll–Ross／Kroemer 積分（${n}，V_BE 0.6 V${p0.vsat ? '，比對時關閉 vsat' : ''}）`, value: `${e(ic)} A`, target: `${e(k)} A（誤差 < 15%）`, error: pct(rel(ic, k)), pass: rel(ic, k) < 0.15 };
   }) },
   { id: 'taub', title: 'τ_B 絕對值', run: () => [['B', PRESET_B], ['C', PRESET_C]].map(([n, p]) => {
     const d = new Device(p as DeviceParams), s = d.solve({ vbe: 0.6, vce: 1.6 }), nb = neutralBase(d, s), t = baseTransit(d, s, nb), a = (nb.W * 1e-7) ** 2 / (2 * d.mun[d.iB] * Vt);
@@ -132,6 +133,15 @@ export const VALIDATIONS: { id: string; title: string; run: Fn }[] = [
     for (let v = 0.7; v <= 1.0001; v += 0.01) { st = d.solve({ vbe: v, vce: v + 1 }, st); const c = d.currents(st), b = c.ic / c.ib; peak = Math.max(peak, b); if (!(b > 0.5 * peak)) { on = c.ic; break; } }
     const eps = 11.9 * 8.854e-14, W = p.Wc * 1e-7, Q = 1.602e-19 * p.Nc, th = 1.1e7 * Q * (1 + (2 * eps * (1 + 0.85)) / (Q * W * W)) * 1e-8;
     return [{ id: 'kirk', group: '交叉檢查', info: true, pass: true, name: 'Si BJT（vsat 開）β 降到峰值一半時的 I_C，對 Cressler 式 (6.53) 的 Kirk 起始電流', value: `${(on * 1e3).toFixed(2)} mA/µm²`, target: `${(th * 1e3).toFixed(2)} mA/µm²（只比數量級）`, error: `×${(on / th).toFixed(2)}`, note: 'β 減半與「電場歸零」是不同判準，因此只報告、不設門檻。' }];
+  } },
+  { id: 'ihp', title: 'IHP 預設對文獻', run: () => {
+    const d = new Device(PRESET_IHP); let s = d.equilibrium(), f = 0, ic = NaN, ok = true;
+    const s0 = d.solve({ vbe: 0, vce: 0 }), rb = baseSheet(d, s0);
+    for (let v = 0.7; v <= 1.0001; v += 0.01) { s = d.solve({ vbe: v, vce: 1.25 }, s); ok &&= s.converged; const q = smallSignal(d, s); if (q.ok && q.fT > f) { f = q.fT; ic = d.currents(s).ic; } }
+    return [
+      { id: 'ihp-ft', group: '交叉檢查', info: true, pass: ok, name: 'IHP 預設（V_CE 1.25 V）的 peak f_T，對 IHP 發表的 1D BTE 模擬', value: `${(f / 1e9).toFixed(0)} GHz（${(ic * 1e3).toFixed(0)} mA/µm²）`, target: '約 650 GHz（約 20 mA/µm²，讀圖）', error: pct(f / 650e9 - 1, 0), note: 'Drift-diffusion 不含 velocity overshoot，且剖面簡化為矩形，所以偏低屬預期。與 SG13G3Cu 的 470 GHz 相近只是巧合：實測值含本模型沒有的寄生與自發熱。' },
+      { id: 'ihp-rb', group: '交叉檢查', info: true, pass: true, name: 'IHP 預設零偏壓 R_B,sheet，對 IHP 實測 intrinsic base', value: `${(rb / 1e3).toFixed(2)} kΩ/□`, target: '2.5–2.9 kΩ/□', note: 'mobility 模型沒有合金散射與碳的影響，因此只比量級。' },
+    ];
   } },
 ];
 export function runAllValidations(): Check[] { return VALIDATIONS.flatMap((v) => v.run()); }

@@ -24,6 +24,13 @@ export interface DeviceParams {
 }
 export interface Bias { vbe: number; vce: number }
 
+/** 預設元件：IHP 先進 SiGe HBT 的實測剖面換算；逐項來源與推估見 src/content/ihp.ts */
+export const PRESET_IHP: DeviceParams = {
+  Ne: 2e19, We: 100, NbE: 6.4e19, NbC: 6.4e19, Wb: 9, Nc: 1e18, Wc: 16, Nsub: 1.3e19, Wsub: 80,
+  geShape: 'trapezoidal', geE: 0.22, geC: 0.28, geRamp: 4, geOffE: 2, geOffC: 1,
+  tau: COEF.tau.value, bgn: true, vsat: true, geMob: false, geDos: false, geEps: false,
+  dEg: COEF.dEg.value, evRatio: COEF.evRatio.value,
+};
 export const PRESET_A: DeviceParams = {
   Ne: 5e19, We: 100, NbE: 5e18, NbC: 5e18, Wb: 40, Nc: 1e17, Wc: 300, Nsub: 1e19, Wsub: 100,
   geShape: 'trapezoidal', geE: 0.05, geC: 0.15, geRamp: 5, geOffE: 0, geOffC: 0,
@@ -34,5 +41,9 @@ export const PRESET_B: DeviceParams = { ...PRESET_A, geShape: 'none', geE: 0, ge
 export const PRESET_C: DeviceParams = {
   ...PRESET_B, Ne: 1e19, We: 300, NbE: 1e17, NbC: 1e17, Wb: 300, Nc: 1e16, Wc: 1000,
 };
-export const PRESETS = { A: PRESET_A, B: PRESET_B, C: PRESET_C };
+export type PresetKey = 'IHP' | 'A' | 'B' | 'C';
+export const PRESETS: Record<PresetKey, DeviceParams> = { IHP: PRESET_IHP, A: PRESET_A, B: PRESET_B, C: PRESET_C };
 export const noGe = (p: DeviceParams): DeviceParams => ({ ...p, geShape: 'none', geE: 0, geC: 0 });
+/** 開啟頁面與按「重設」時的元件與偏壓 */
+export const DEFAULT_PRESET: PresetKey = 'IHP';
+export const DEFAULT_BIAS: Bias = { vbe: 0.85, vce: 1.25 };

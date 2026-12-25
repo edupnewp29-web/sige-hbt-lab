@@ -1,17 +1,18 @@
 import { strainCheck } from '../physics/material';
-import { GE_MAX, GE_TRUST, type Bias, type DeviceParams } from '../physics/params';
+import { GE_MAX, GE_TRUST, type Bias, type DeviceParams, type PresetKey } from '../physics/params';
+import { IHP_NOTE } from '../content/ihp';
 import { chips, h, rich } from './dom';
 import { GeEditor } from './geEditor';
 interface Ctl { set(v: number): void }
 export class ParamPanel {
-  readonly el = h('div', { class: 'params' }); private ctl = new Map<string, Ctl>(); private chk = new Map<string, HTMLInputElement>(); private ge: GeEditor; private strain = h('div', { class: 'strain' }); private extra = h('div', { class: 'strain caution', role: 'note' }); private shape = h('div'); private pre = h('div');
-  constructor(private on: (p: Partial<DeviceParams>) => void, onBias: (b: Partial<Bias>) => void, private onPreset: (k: 'A' | 'B' | 'C') => void) {
+  readonly el = h('div', { class: 'params' }); private ctl = new Map<string, Ctl>(); private chk = new Map<string, HTMLInputElement>(); private ge: GeEditor; private strain = h('div', { class: 'strain' }); private extra = h('div', { class: 'strain caution', role: 'note' }); private shape = h('div'); private pre = h('div'); private ihp = h('p', { class: 'hint' }, `${IHP_NOTE}來源見頁尾。`);
+  constructor(private on: (p: Partial<DeviceParams>) => void, onBias: (b: Partial<Bias>) => void, private onPreset: (k: PresetKey) => void) {
     this.ge = new GeEditor(on);
     const P = (k: keyof DeviceParams) => (v: number) => on({ [k]: v });
-    this.el.append(this.pre,
+    this.el.append(this.pre, this.ihp,
       this.group('偏壓', true, this.slider('vbe', 'V_BE', 'V', 0, 1, 0.005, (v) => onBias({ vbe: v }), 3), this.slider('vce', 'V_CE', 'V', 0, 3, 0.05, (v) => onBias({ vce: v }), 2)),
       this.group('Ge profile', true, this.shape, this.ge.el, this.extra, this.strain, this.slider('geE', 'Emitter 側 Ge', '%', 0, GE_MAX * 100, 0.5, (v) => on({ geE: v / 100, geShape: 'trapezoidal' }), 1), this.slider('geC', 'Collector 側 Ge', '%', 0, GE_MAX * 100, 0.5, (v) => on({ geC: v / 100, geShape: 'trapezoidal' }), 1), this.slider('geRamp', '邊緣 ramp 寬度', 'nm', 1, 30, 1, P('geRamp')), this.slider('geOffE', '起點相對 E-B junction', 'nm', -20, 40, 1, P('geOffE')), this.slider('geOffC', '終點相對 C-B junction', 'nm', -40, 80, 1, P('geOffC'))),
-      this.group('Doping 與尺寸', false, this.slider('Ne', 'Emitter doping', 'cm⁻³', 1e18, 2e20, 0, P('Ne')), this.slider('NbE', 'Base doping（E 側）', 'cm⁻³', 1e16, 5e19, 0, P('NbE')), this.slider('NbC', 'Base doping（C 側）', 'cm⁻³', 1e16, 5e19, 0, P('NbC')), h('button', { class: 'mini', onclick: () => on({ NbC: this.cur.NbE }) }, 'Base doping 設為均勻（C 側 = E 側）'), this.slider('Nc', 'Collector doping', 'cm⁻³', 1e15, 5e18, 0, P('Nc')), this.slider('Wb', 'Base width', 'nm', 10, 300, 1, P('Wb')), this.slider('tau', 'SRH lifetime τ', 's', 1e-10, 1e-5, 0, P('tau'))),
+      this.group('Doping 與尺寸', false, this.slider('Ne', 'Emitter doping', 'cm⁻³', 1e18, 2e20, 0, P('Ne')), this.slider('NbE', 'Base doping（E 側）', 'cm⁻³', 1e16, 1e20, 0, P('NbE')), this.slider('NbC', 'Base doping（C 側）', 'cm⁻³', 1e16, 1e20, 0, P('NbC')), h('button', { class: 'mini', onclick: () => on({ NbC: this.cur.NbE }) }, 'Base doping 設為均勻（C 側 = E 側）'), this.slider('Nc', 'Collector doping', 'cm⁻³', 1e15, 5e18, 0, P('Nc')), this.slider('Wb', 'Base width', 'nm', 5, 300, 1, P('Wb')), this.slider('Wc', 'Collector 厚度', 'nm', 10, 1000, 1, P('Wc')), this.slider('Nsub', 'Subcollector doping', 'cm⁻³', 1e18, 5e19, 0, P('Nsub')), this.slider('tau', 'SRH lifetime τ', 's', 1e-10, 1e-5, 0, P('tau'))),
       this.group('材料模型選項', false, this.slider('dEg', 'ΔEg 係數（×x）', 'eV', 0.5, 1, 0.01, P('dEg'), 2), this.slider('evRatio', 'ΔEv／ΔEg', '', 0.5, 1, 0.05, P('evRatio'), 2), this.check('bgn', 'Bandgap narrowing（Si 與 SiGe 同一模型）'), this.check('vsat', 'Velocity saturation（Caughey–Thomas）'), this.check('geMob', 'Ge 修正 mobility'), this.check('geDos', 'Ge 修正 Nc、Nv（教學假設）'), this.check('geEps', 'Ge 修正 permittivity'), h('p', { class: 'hint' }, '採 Boltzmann statistics；doping 高於約 1e19 cm⁻³ 的區域為近似。')));
   }
   private cur!: DeviceParams;
@@ -29,7 +30,8 @@ export class ParamPanel {
   set(p: DeviceParams, b: Bias, preset: string) {
     this.cur = p; const v: Record<string, number> = { ...(p as unknown as Record<string, number>), vbe: b.vbe, vce: b.vce, geE: p.geE * 100, geC: p.geC * 100 };
     for (const [k, c] of this.ctl) c.set(v[k]); for (const [k, c] of this.chk) c.checked = !!(p as unknown as Record<string, boolean>)[k];
-    this.pre.replaceChildren(h('div', { class: 'preset' }, ...([['A', 'SiGe HBT'], ['B', 'Si BJT 對照'], ['C', '傳統 Si BJT']] as const).map(([k, n]) => h('button', { class: preset === k ? 'on' : '', 'aria-pressed': String(preset === k), onclick: () => this.onPreset(k) }, h('b', {}, k), n))));
+    this.pre.replaceChildren(h('div', { class: 'preset' }, ...([['IHP', '先進 SiGe HBT'], ['A', '教學 SiGe HBT'], ['B', 'Si BJT 對照'], ['C', '傳統 Si BJT']] as const).map(([k, n]) => h('button', { class: preset === k ? 'on' : '', 'aria-pressed': String(preset === k), onclick: () => this.onPreset(k) }, h('b', {}, k), n))));
+    this.ihp.hidden = preset !== 'IHP';
     const sh = p.geE === 0 && p.geC === 0 ? 'none' : p.geE === p.geC ? 'box' : p.geE === 0 ? 'triangular' : p.geE > p.geC ? 'retrograde' : 'trapezoidal', mx = Math.max(p.geE, p.geC) || 0.15;
     this.shape.replaceChildren(chips([['box', 'Box'], ['triangular', 'Triangular'], ['trapezoidal', 'Trapezoidal'], ['retrograde', '倒三角'], ['none', '無 Ge']] as const, sh, (s) => this.on({ geShape: s, ...{ box: { geE: mx, geC: mx }, triangular: { geE: 0, geC: mx }, trapezoidal: { geE: +(mx / 3).toFixed(3), geC: mx }, retrograde: { geE: mx, geC: 0 }, none: { geE: 0, geC: 0 } }[s] }), 'Ge 形狀'));
     this.extra.hidden = Math.max(p.geE, p.geC) <= GE_TRUST; this.extra.textContent = `△ 外插範圍（Ge > ${GE_TRUST * 100}%）：能隙採線性式、mobility 未針對高 Ge 校正，結果只看趨勢。`;
