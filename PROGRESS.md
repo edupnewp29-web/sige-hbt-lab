@@ -21,3 +21,7 @@
 - 電路分頁一律 300 K，不含自發熱。
 - SG13G2：`tools/sg13g2/gen.py` 重現。先重跑 PDK 內附的 DC、AC 測試，與官方參考輸出最大差 0.08%。Model 為 VBIC（Rev. 1.15）。
 - 計算核心 lna／diffpair／vco／pa／cpo／limits 與電路圖 diagrams 已寫好；介面是 `src/ui/circuit.ts`。
+
+## v1.7.0（2026-12-30，只在本機，未推送）
+- 新增「理論基礎」分頁：說明模擬使用的方程式、原理、假設、驗證方式，並逐項列出出處與核對程度。
+- 內容在 `src/content/theory.ts`，畫面在 `src/ui/theory.ts`（四個 Lab 共用同一份）。改 solver 時要同步更新內容。

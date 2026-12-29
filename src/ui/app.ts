@@ -1,3 +1,5 @@
+import { THEORY } from '../content/theory';
+import { theoryView } from './theory';
 import { EL_CHARTS, POS_CHARTS, elSpec, posSpec, toCsv, type ElCtx, type ElKey, type PosKey } from '../charts/defs';
 import { Plot } from '../charts/plot';
 import { COEF } from '../physics/constants';
@@ -16,8 +18,8 @@ import { vsatRatio } from '../solver/extract';
 import { Panel } from './panel';
 import { ParamPanel } from './params';
 
-type Mode = 'explore' | 'compare' | 'teach' | 'ckt' | 'qa' | 'validate';
-const MODES: [Mode, string][] = [['explore', '探索'], ['compare', '比較'], ['teach', '教學'], ['ckt', '電路'], ['qa', '我的提問'], ['validate', '驗證']];
+type Mode = 'explore' | 'compare' | 'teach' | 'ckt' | 'qa' | 'theory' | 'validate';
+const MODES: [Mode, string][] = [['explore', '探索'], ['compare', '比較'], ['teach', '教學'], ['ckt', '電路'], ['qa', '我的提問'], ['theory', '理論基礎'], ['validate', '驗證']];
 const DISCLAIMER = '這是 1D 教學與概念驗證工具，不包含 2D current crowding、extrinsic base resistance、parasitic capacitance、avalanche breakdown、velocity overshoot 與 tunneling，不能取代商用 TCAD，也不能用來預測實際製程的 f_T。';
 
 /** 對照元件：同一組參數、關閉自發熱（隨目前參數更新） */
@@ -63,7 +65,7 @@ export class App {
     this.mode = m; history.replaceState(null, '', `#${m}`); this.root.dataset.mode = m;
     this.tabs.replaceChildren(...MODES.map(([k, n]) => h('button', { class: k === m ? 'on' : '', 'aria-current': k === m ? 'page' : undefined, onclick: () => this.setMode(k) }, n)));
     this.mp.el.hidden = m === 'explore'; this.mp.el.querySelector('h2')!.textContent = MODES.find((v) => v[0] === m)![1];
-    const v = { explore: null, compare: this.cmp.el, teach: this.teach.el, qa: this.qa.el, ckt: this.ckt.el, validate: this.val.el }[m]; this.mp.body.replaceChildren(...(v ? [v] : [])); if (m === 'validate') this.val.start(); if (m === 'ckt') this.ckt.solve(this.p, this.bias); else if (this.lazy) this.sweeps();
+    const v = { explore: null, compare: this.cmp.el, teach: this.teach.el, qa: this.qa.el, theory: m === 'theory' ? theoryView(THEORY) : null, ckt: this.ckt.el, validate: this.val.el }[m]; this.mp.body.replaceChildren(...(v ? [v] : [])); if (m === 'validate') this.val.start(); if (m === 'ckt') this.ckt.solve(this.p, this.bias); else if (this.lazy) this.sweeps();
     this.drawChips(); this.drawAll();
   }
   private get showRef() { return this.mode === 'compare' || this.overlay; }
