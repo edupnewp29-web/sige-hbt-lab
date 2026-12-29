@@ -1,4 +1,5 @@
 import type { Theory } from '../ui/theory';
+import { NUMERICS, NUMSRC } from './numerics';
 const R = String.raw;
 export const THEORY: Theory = {
   sum: '本頁說明這個 App 實際使用的理論：在一維（1D）上，同時解電位（Electrostatic Potential）、電子（Electron）與電洞（Hole）三個方程式，也就是漂移擴散（Drift-Diffusion）模型。SiGe 的作用全部透過「能帶邊緣（Band Edge）隨位置改變」進入方程式。',
@@ -9,12 +10,12 @@ export const THEORY: Theory = {
     { t: 'Ge 與高摻雜如何改變能隙', eq: [R`\Delta E_{g,\mathrm{Ge}}=0.74\,x_{\mathrm{Ge}}\ \mathrm{eV}`, R`n_{ie}^{2}=N_{C}N_{V}\,e^{-(E_{g0}-\Delta E_{g,\mathrm{Ge}}-\Delta E_{g,\mathrm{BGN}})/kT}`], p: ['Ge 讓能隙變小，預設全部放在價帶。高摻雜能隙窄化採 Taur & Ning 的經驗式。能隙稍微變小，等效本徵濃度 $n_{ie}$ 就會以指數上升，這是電流增益提高的根源。', 'Ge 超過 25% 時仍沿用同一條線性式，屬於外插。'], ref: ['cress2', 'cress4', 'taurBgn'] },
     { t: '復合、遷移率與速度飽和', eq: [R`U=(np-n_{ie}^{2})\left[\frac{1}{\tau\,(n+p+2n_{ie})}+C_{n}n+C_{p}p\right]`, R`\mu(E)=\mu_{0}\left[1+\left(\frac{\mu_{0}|E|}{v_{\mathrm{sat}}}\right)^{\beta}\right]^{-1/\beta}`], p: ['第一式括號內依序為 Shockley–Read–Hall（SRH）與 Auger 復合，陷阱能階設在能隙中央。第二式為速度飽和（Velocity Saturation）：電場很強時，載子速度不再增加。指數在電子取 2、電洞取 1。', '低電場遷移率依摻雜計算，多數載子與少數載子用不同的經驗式。'], ref: ['sze15', 'taurMin', 'arora', 'auger', 'ct', 'own'] },
     { t: '基極接點的特殊處理', p: ['真實的基極電流由側面流入，1D 模型做不到。若把基極接點當成一般歐姆接觸（Ohmic Contact），它會把穿越的電子全部吸走，得到錯誤結果。因此只固定電洞的準費米電位，電子仍照常通過。'], eq: [R`\phi_{p}(x_{B})=V_{BE},\qquad \frac{dJ_{n}}{dx}=qU\ \ \text{照常成立}`], note: ['射極（Emitter）與集極（Collector）兩端則為理想歐姆接觸，濃度固定在平衡值。'], ref: ['cressBase'] },
-    { t: '離散化與求解', p: ['兩個網格點之間的電流採 Scharfetter–Gummel 公式，它在電場很強時仍不會振盪。本專案把 $V_{n}$、$V_{p}$ 一起放進公式，所以平衡時電流嚴格為零。'], eq: [R`J_{n,i+1/2}=\frac{qD_{n}}{h_{i}}\left[n_{i+1}B(\Delta u)-n_{i}B(-\Delta u)\right],\qquad B(x)=\frac{x}{e^{x}-1}`, R`\Delta u=\frac{(\psi+V_{n})_{i+1}-(\psi+V_{n})_{i}}{V_{T}}`], note: ['三個方程式用 Newton 法聯立求解；不收斂時先用 Gummel 疊代（一次解一個方程式）拉近，再回到 Newton 法。', '把 $V_{n}$、$V_{p}$ 納入公式是本專案依上面的異質接面電流式改寫，另以「平衡電流為零」檢查。'], ref: ['sg', 'cress12', 'own'] },
     { t: '電流增益、Early 電壓與基極渡越時間', p: ['主要結果都來自數值解。下面的解析式只用來對照與解釋，適用於低注入、均勻基極摻雜與線性 Ge。'], eq: [R`J_{C}=\frac{q\left(e^{qV_{BE}/kT}-1\right)}{\displaystyle\int_{0}^{W_{B}}\frac{p\,dx}{D_{n}\,n_{ie}^{2}}}`, R`\frac{\beta_{\mathrm{SiGe}}}{\beta_{\mathrm{Si}}}\simeq\tilde{\gamma}\tilde{\eta}\,\frac{X\,e^{\Delta E_{g}(0)/kT}}{1-e^{-X}},\qquad X=\frac{\Delta E_{g,\mathrm{grade}}}{kT}`, R`\frac{V_{A,\mathrm{SiGe}}}{V_{A,\mathrm{Si}}}\simeq e^{X}\,\frac{1-e^{-X}}{X}`, R`\frac{\tau_{B,\mathrm{SiGe}}}{\tau_{B,\mathrm{Si}}}\simeq\frac{2}{\tilde{\eta}X}\left[1-\frac{1-e^{-X}}{X}\right]`], note: ['$\\tilde{\\gamma}$ 為有效態密度（Effective Density of States）乘積比，$\\tilde{\\eta}$ 為電子擴散係數比。白話：$\\beta$ 主要看射極側的 Ge；Early 電壓與渡越時間主要看 Ge 的漸變量。'], ref: ['cress4', 'cressVa', 'cressTau'] },
     { t: '截止頻率與 Kirk 效應', eq: [R`f_{T}=\frac{1}{2\pi\tau_{EC}},\qquad \tau_{EC}=\frac{\Delta Q_{n}}{\Delta I_{C}}`, R`J_{\mathrm{Kirk}}\simeq q\,v_{\mathrm{sat}}\left[N_{C}+\frac{2\varepsilon\,(V_{CB}+\phi_{bi})}{q\,W_{C}^{2}}\right]`], p: ['準靜態（Quasi-Static）做法：把 $V_{BE}$ 稍微提高，看整個元件多存了多少電荷、多流了多少電流，兩者相除就是總延遲。再依區域拆成射極、E-B 接面、基極、B-C 接面、集極五項。', 'Kirk 效應（Kirk Effect）：電流太大時，集極內移動電子的電荷會抵消摻雜電荷，等效基極變寬，$f_{T}$ 下降。它由聯立解自然出現；上式只用來估計起點。'], ref: ['cressFt', 'cressReg', 'cressKirk'] },
     { t: '自發熱', eq: [R`T_{j}=T_{\mathrm{amb}}+R_{\mathrm{th}}\,(I_{C}V_{CE}+I_{B}V_{BE})`], p: ['整個元件視為同一溫度，用一個熱阻（Thermal Resistance）把功率換成溫升。每個溫度都重新解半導體方程式，再找出兩邊相等的溫度；到 500 K 仍找不到就標為熱失控（Thermal Runaway）。'], ref: ['muller', 'szeEg', 'own'] },
     { t: '電路分頁', p: ['元件換成 hybrid-π 小訊號模型（Small-Signal Model），接上外部元件後解節點方程式。雜訊（Noise）只含基極、射極電阻的熱雜訊與兩個電流的散粒雜訊（Shot Noise）。IHP SG13G2 來源則使用官方 VBIC 模型的 ngspice 結果。'], eq: [R`\mathbf{Y}(\omega)\,\mathbf{v}=\mathbf{i},\qquad g_{m}=\frac{\partial I_{C}}{\partial V_{BE}}`, R`\overline{i_{b}^{2}}=2qI_{B}\Delta f,\qquad \overline{i_{c}^{2}}=2qI_{C}\Delta f,\qquad \overline{v_{r}^{2}}=4kTr\Delta f`], ref: ['cressNoise', 'pdk'] },
   ],
+  num: NUMERICS,
   limits: ['只有 1D：沒有電流擁擠（Current Crowding）、外部電阻與寄生電容（電路分頁才加入，且為輸入值）。', '漂移擴散假設載子與晶格同溫，因此沒有速度過衝（Velocity Overshoot）；很薄的集極會低估 $f_{T}$。', '沒有雪崩崩潰（Avalanche Breakdown）與穿隧（Tunneling）；高 $V_{CE}$ 的結果不代表實際可操作。', '摻雜高於約 1e19 cm⁻³ 時，Boltzmann 統計只是近似。', 'SRH 壽命與能隙窄化在兩個能帶的分配是教學假設，會直接影響 $\\beta$ 的絕對值。'],
   verify: ['平衡時電流、費米能階（Fermi Level）與 np 乘積都回到理論值；故意換成同質接面公式會出現假電流，證明檢查有效。', '總電流守恆：$I_{C}$、$I_{B}$、$I_{E}$ 各自獨立計算後相加為零。', 'Newton 與 Gummel 兩種解法結果一致；網格加密一倍，$I_{C}$ 變化小於 1%。', '數值解與上面的解析倍率比較。實際數字請看「驗證」分頁。'],
   srcs: [
@@ -40,6 +41,7 @@ export const THEORY: Theory = {
     { id: 'szeEg', text: 'Sze & Ng 3rd ed.，書頁 15–16、38', use: '能隙與飽和速度的溫度變化', check: 'ok' },
     { id: 'cressNoise', text: 'Cressler & Niu (2003)，第 7 章，書頁 263–269', use: '散粒雜訊與雜訊指數', check: 'ok' },
     { id: 'pdk', text: 'IHP Open PDK，SG13G2 HBT 模型（VBIC）', use: '電路分頁的官方元件資料', check: 'ok', url: 'https://github.com/IHP-GmbH/IHP-Open-PDK' },
+    ...NUMSRC,
     { id: 'own', text: '本專案的推導與教學假設（逐項列在頁尾「係數與來源」）', use: 'SRH 壽命、能隙窄化分配、少數載子溫度指數、單一熱阻、離散公式的異質接面改寫', check: 'own' },
   ],
 };
