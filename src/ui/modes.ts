@@ -1,5 +1,6 @@
 import type { SolverClient } from '../worker/client';
 import type { PointResult, SweepRow, VariantRow } from '../solver/jobs';
+import { delayOf, fs, pct } from '../solver/delay';
 import { fTat, fTpeak } from '../solver/compare';
 import type { Check } from '../solver/validation';
 import type { DeviceParams } from '../physics/params';
@@ -56,6 +57,15 @@ export class CompareView {
   /** f_T 三種比法：相同 V_BE 時電流可差數百倍，因此另列相同 I_C 與各自 peak */
   private drawFt() {
     const l = this.last; if (!l || !l.d.ok || !l.r.ok) { this.ft.replaceChildren(); return; }
+    this.drawFtTable(l); this.ft.append(...this.delay(l));
+  }
+  /** 兩個元件各把時間花在哪裡（與 3D 圖著色同一組數字） */
+  private delay(l: { d: PointResult; r: PointResult; name: string }): Node[] {
+    const a = delayOf(l.d), b = delayOf(l.r); if (!a || !b) return []; const c = (z: { tau: number; share: number }, top: boolean) => h('td', { class: top ? 'k' : '' }, `${fs(z.tau)}（${pct(z.share)}）`);
+    return [h('h3', {}, '延遲花在哪裡'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['區域', '目前元件', l.name, '倍率'].map((t) => h('th', {}, t)))), h('tbody', {}, ...a.zones.map((z, i) => h('tr', {}, h('th', {}, z.name), c(z, z === a.top), c(b.zones[i], b.zones[i] === b.top), h('td', {}, `×${(z.tau / b.zones[i].tau).toPrecision(3)}`))), h('tr', {}, h('th', {}, '合計'), h('td', {}, fs(a.total)), h('td', {}, fs(b.total)), h('td', {}, `×${(a.total / b.total).toPrecision(3)}`))))),
+      h('p', { class: 'hint' }, rich('兩者在相同 V_BE 下比較，電流不同；E-B 充電時間約與 I_C 成反比，因此電流小的元件這一項會很大。藍字為各自最慢的一段。'))];
+  }
+  private drawFtTable(l: { d: PointResult; r: PointResult; name: string }) {
     if (!this.sw) { this.ft.replaceChildren(h('h3', {}, rich('f_T 的三種比法')), h('p', { class: 'hint' }, '計算 sweep 中…')); return; }
     const ic = l.d.metrics.ic, a = fTat(this.sw.dev, ic), b = fTat(this.sw.ref, ic), pa = fTpeak(this.sw.dev), pb = fTpeak(this.sw.ref), G = (v: number) => (isFinite(v) ? eng(v, 'Hz') : '—'), A = (v: number) => eng(v, 'A');
     const row = (n: string, x: number, y: number, c1: string, c2: string) => h('tr', {}, h('th', {}, rich(n)), h('td', {}, G(x)), h('td', {}, G(y)), h('td', { class: 'k' }, isFinite(x / y) ? `×${(x / y).toPrecision(3)}` : '—'), h('td', {}, rich(c1)), h('td', {}, rich(c2)));

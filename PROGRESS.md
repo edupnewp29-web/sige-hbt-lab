@@ -29,3 +29,8 @@
 ## v1.8.0（2026-12-30，只在本機，未推送）
 - 「理論基礎」新增詳細的數值方法：網格、離散、求解、收斂條件、失敗處理與實測精度。
 - 內容在 `src/content/numerics.ts`；改 solver 的網格、容差或演算法時要同步更新。
+
+## v1.9.0（2027-01-01，只在本機，未推送）
+- 3D 圖預設改為延遲著色。數字來自 `smallSignal` 的 regional analysis（與「τ_EC 分解」圖相同），分區與說明句在 `src/solver/delay.ts`。教學與提問頁仍用結構圖與粒子。
+- 接近 Kirk effect 的判斷用 I_C／(q·v_sat·N_C) > 0.8，與各 preset 的 f_T 峰值位置相符。
+- C-B depletion region 邊界：高電流時 electron 濃度可超過 0.5·N_C，改以電場範圍補足（只影響 3D 顯示）。

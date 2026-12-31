@@ -44,7 +44,7 @@ export function kroemerIc(d: Device, s: State): number {
   return (q * AREA * Math.exp(s.bias.vbe / d.Vt)) / F;
 }
 
-export interface Regional { tauE: number; tauEB: number; tauB: number; tauBC: number; tauC: number; dn: Float64Array; dp: Float64Array }
+export interface Regional { tauE: number; tauEB: number; tauB: number; tauBC: number; tauC: number; /** 顯示用分區邊界（nm）：E｜E-B｜B｜C-B｜C；E-B 與 C-B 區各含該項延遲的 98% */ edge: [number, number, number, number]; dn: Float64Array; dp: Float64Array }
 export interface SmallSignal {
   ok: boolean; gm: number; dQ: number; tauEC: number; fT: number;
   /** 由 ΔQ/ΔV_BE 得到的總輸入電容（V_CB 固定，F） */
@@ -64,15 +64,18 @@ export function smallSignal(d: Device, s: State, dV = 1e-3): SmallSignal {
   while (i1 < N - 2 && dn[i1 + 1] <= dp[i1 + 1] * 1.02) i1++;
   // emitter 側：找 dn 再次等於 dp（emitter 內準中性）
   const K = (q * AREA) / dI;
-  let tE = 0, tEB = 0, tB = 0, tBC = 0, tC = 0;
+  let tE = 0, tEB = 0, tB = 0, tBC = 0, tC = 0; const ex = new Float64Array(N);
   for (let i = 0; i < N; i++) {
     const v = d.vol[i] * K;
-    if (i < i0) { const m = Math.max(0, Math.min(dp[i], dn[i])); tE += m * v; tEB += (dn[i] - m) * v; }
+    if (i < i0) { const m = Math.max(0, Math.min(dp[i], dn[i])); tE += m * v; tEB += (dn[i] - m) * v; ex[i] = Math.max(0, dn[i] - m) * v; }
     else if (i <= i1) tB += dn[i] * v;
-    else { const m = Math.max(0, Math.min(dp[i], dn[i])); tC += m * v; tBC += (dn[i] - m) * v; }
+    else { const m = Math.max(0, Math.min(dp[i], dn[i])); tC += m * v; tBC += (dn[i] - m) * v; ex[i] = Math.max(0, dn[i] - m) * v; }
   }
+  // 由 base 往外累積到 98% 的位置
+  const reach = (from: number, st: 1 | -1) => { let sum = 0, acc = 0, i = from; for (let k = from; k >= 0 && k < N; k += st) sum += ex[k]; while (i + st >= 0 && i + st < N && (acc += ex[i]) < 0.98 * sum) i += st; return i; };
+  const edge: Regional['edge'] = [d.x[reach(i0 - 1, -1)], d.x[i0], d.x[i1], d.x[reach(i1 + 1, 1)]];
   return { ok: s2.converged && s.converged && dI > 0 && tau > 0, gm: dI / dV, dQ, tauEC: tau, fT: 1 / (2 * Math.PI * tau), cin: dQ / dV,
-    regional: { tauE: tE, tauEB: tEB, tauB: tB, tauBC: tBC, tauC: tC, dn, dp } };
+    regional: { tauE: tE, tauEB: tEB, tauB: tB, tauBC: tBC, tauC: tC, edge, dn, dp } };
 }
 /** V_BE 固定下由 dI_C/dV_CE 得到的 V_A = I_C/g_o（V） */
 export function earlyVoltage(d: Device, s: State, dV = 0.05) {

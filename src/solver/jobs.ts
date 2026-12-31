@@ -50,6 +50,10 @@ export function solvePoint(p: DeviceParams, b: Bias): PointResult {
   let e0 = d.iE, c1 = d.iC;
   while (e0 > 0 && n[e0] < 0.5 * d.p.Ne) e0--;
   while (c1 < N - 1 && n[c1] < 0.5 * d.dop[Math.min(N - 1, c1 + 1)]) c1++;
+  // 高電流時流過的 electron 可超過 0.5·N_C，上式會誤判為中性；改取電場由接面往外連續高於 C-B 峰值 5% 的範圍，兩者取大
+  let pk = 0; for (let i = d.iB; i < N - 1; i++) pk = Math.max(pk, -Ees[i]);
+  let f1 = d.iC; while (f1 < N - 2 && -Ees[f1] > 0.05 * pk) f1++;
+  c1 = Math.max(c1, f1);
   return { ok: s.converged, runaway, status: runaway ? RUN : s.converged ? `已收斂（${s.method}，殘差 ${s.residual.toExponential(1)}）${s.altPath ? '・由飽和側求得，此偏壓可能有多重穩態解' : ''}${heat}` : `未收斂（殘差 ${s.residual.toExponential(1)}）`, metrics: m, params: p,
     profile: { x: d.x, ge: d.ge, dop: d.dop, nie: d.nie, ...bd, n, p: h, xm, Ees, Eqn, jn, jp, srh, aug, dn: ss?.ok ? ss.regional.dn : zero, dp: ss?.ok ? ss.regional.dp : zero, depE: [d.x[e0], m.nb.xE], depC: [m.nb.xC, d.x[c1]] } };
 }

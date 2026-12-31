@@ -9,7 +9,8 @@ import { IHP_NOTE, IHP_ROWS, IHP_SPEC } from '../content/ihp';
 import { maxButton, pageButton, restore } from './fullscreen';
 import { RELEASES, VERSION, VERSION_DATE } from '../content/version';
 import type { Action } from '../content/types';
-import { Scene3D } from '../three/scene';
+import { HEAT, HEAT_MAX, Scene3D, type Look } from '../three/scene';
+import { advice, delayOf, fs, pct } from '../solver/delay';
 import { SolverClient } from '../worker/client';
 import { chips, eng, h, rich, store } from './dom';
 import { CircuitView } from './circuit';
@@ -30,7 +31,7 @@ export class App {
   private mode: Mode = 'explore'; private pos: PosKey = 'band'; private el: ElKey = 'gummel'; private zoom: 'base' | 'all' = 'base'; private out: 'vbe' | 'ib' = 'vbe'; private norm = false; private overlay = true;
   private pt: { dev: PointResult; ref: PointResult } | null = null; private g: { dev: SweepRow[]; ref: SweepRow[] } | null = null; private o: { dev: OutCurve[]; ref: OutCurve[] } | null = null;
   private solver = new SolverClient((m) => this.setStatus('bad', `求解器錯誤：${m}`));
-  private scene: Scene3D; private params: ParamPanel; private posPlot: Plot; private elPlot: Plot;
+  private slow = h('p', { class: 'slow', role: 'status' }); private scene: Scene3D; private params: ParamPanel; private posPlot: Plot; private elPlot: Plot;
   private status = h('div', { class: 'status', role: 'status', 'aria-live': 'polite' }); private metrics = h('div', { class: 'metrics' }); private posChips = h('div'); private elChips = h('div'); private cur3d = h('div', { class: 'cur3d' });
   private tabs = h('nav', { class: 'modes', 'aria-label': '模式' }); private panels: Panel[]; private mp: Panel; private cmp: CompareView; private teach: TeachView; private qa: QaView; private val: ValidateView; private ckt: CircuitView; private lazy = false; private root: HTMLElement; private lookBar = h('div', { class: 'look' }); private maxBtn = maxButton(() => this.lookBar.parentElement!, '立體圖');
   private csvBtn = h('button', { onclick: () => this.csv() }, '匯出 CSV'); private timer = 0; private t0 = 0;
@@ -53,20 +54,20 @@ export class App {
     const foot = h('footer', { class: 'foot' }, h('p', {}, rich(DISCLAIMER)), h('details', {}, h('summary', {}, `版本紀錄（目前 v${VERSION}）`), h('ul', { class: 'rel' }, ...RELEASES.map((r) => h('li', {}, h('b', {}, `v${r.v}`), `　${r.date}　${r.notes}`)))), h('details', { id: 'ihp-src' }, h('summary', {}, 'IHP 預設元件：規格、來源與推估'), h('p', {}, IHP_NOTE), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['參數', '採用值', '性質', '說明與來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...IHP_ROWS.map((r) => h('tr', {}, ...r.map((t) => h('td', {}, rich(t)))))))), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['公開數據（實測或文獻模擬）', '數值', '來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...IHP_SPEC.map((r) => h('tr', {}, ...r.map((t) => h('td', {}, rich(t))))))))), h('details', {}, h('summary', {}, '係數與來源'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['說明', '數值', '單位', '來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...Object.values(COEF).map((c) => h('tr', {}, h('td', {}, c.desc), h('td', {}, String(c.value)), h('td', {}, c.unit), h('td', {}, c.src))))))));
     root.append(top, h('main', { class: 'grid' }, left.el, h('div', { class: 'center' }, h('div', { class: 'stagebox' }, stage, this.metrics, this.lookBar, this.cur3d), this.mp.el), right.el), foot, this.tabs);
     this.scene = new Scene3D(stage, (x) => { this.cursor(x); this.posPlot.setCursor(x); });
-    this.drawLook(); const m0 = location.hash.slice(1) as Mode; this.setMode(MODES.some((v) => v[0] === m0) ? m0 : 'explore'); this.solve(true);
+    const m0 = location.hash.slice(1) as Mode; this.setMode(MODES.some((v) => v[0] === m0) ? m0 : 'explore'); this.solve(true);
     addEventListener('hashchange', () => this.hash());
   }
   private hash() { const m = location.hash.slice(1) as Mode; if (MODES.some((v) => v[0] === m) && m !== this.mode) this.setMode(m); }
   private fs = 1;
   private font(v: number) { this.fs = Math.round(Math.max(0.8, Math.min(1.6, v)) * 10) / 10; document.documentElement.style.setProperty('--fs', String(this.fs)); store.set('font', String(this.fs)); }
-  private theme(t: string) { document.documentElement.dataset.theme = t; store.set('theme', t); if (this.pt) this.draw3d(); }
+  private theme(t: string) { document.documentElement.dataset.theme = t; store.set('theme', t); if (this.pt) { this.draw3d(); this.drawLook(); } }
   private setStatus(k: 'ok' | 'bad' | 'busy', t: string) { this.status.className = `status ${k}`; this.status.textContent = t; }
   private setMode(m: Mode) {
     this.mode = m; history.replaceState(null, '', `#${m}`); this.root.dataset.mode = m;
     this.tabs.replaceChildren(...MODES.map(([k, n]) => h('button', { class: k === m ? 'on' : '', 'aria-current': k === m ? 'page' : undefined, onclick: () => this.setMode(k) }, n)));
     this.mp.el.hidden = m === 'explore'; this.mp.el.querySelector('h2')!.textContent = MODES.find((v) => v[0] === m)![1];
     const v = { explore: null, compare: this.cmp.el, teach: this.teach.el, qa: this.qa.el, theory: m === 'theory' ? theoryView(THEORY) : null, ckt: this.ckt.el, validate: this.val.el }[m]; this.mp.body.replaceChildren(...(v ? [v] : [])); if (m === 'validate') this.val.start(); if (m === 'ckt') this.ckt.solve(this.p, this.bias); else if (this.lazy) this.sweeps();
-    this.drawChips(); this.drawAll();
+    this.scene.look = this.looks[m === 'explore' || m === 'compare' ? 'delay' : 'struct']; this.drawLook(); this.drawChips(); this.drawAll();
   }
   private get showRef() { return this.mode === 'compare' || this.overlay; }
   private fresh = false;
@@ -105,7 +106,9 @@ export class App {
   private sendOutput() { this.o = null; this.elPlot.busy(true); this.solver.send({ ch: 'output', p: this.p, ref: this.refParams(), bias: this.bias, mode: this.out }, (r) => { this.o = r.output ?? { dev: [], ref: [] }; if (this.el === 'output') { this.elPlot.busy(false); this.drawEl(); } }); }
 
   private drawAll() { if (this.pt) { this.draw3d(); this.cmp.set(this.pt.dev, this.pt.ref, this.refName); } this.drawPos(); this.drawEl(); this.drawMetrics(); }
-  private draw3d() { this.scene.compact = this.mode !== 'explore'; if (this.pt) this.scene.set(this.pt.dev, this.mode === 'compare' ? this.pt.ref : null, ['目前元件', this.refName], document.documentElement.dataset.theme === 'dark'); }
+  /** 探索與比較看延遲；教學、提問等沿用結構圖與粒子（說明文字以此為準） */
+  private looks: Record<'delay' | 'struct', Look> = { delay: { delay: true, cut: true, dep: false, particles: false, band: true }, struct: { delay: false, cut: true, dep: true, particles: true, band: true } };
+  private draw3d() { this.drawSlow(); this.scene.compact = this.mode !== 'explore'; if (this.pt) this.scene.set(this.pt.dev, this.mode === 'compare' ? this.pt.ref : null, ['目前元件', this.refName], document.documentElement.dataset.theme === 'dark'); }
   private drawPos() {
     const t = POS_CHARTS.find((c) => c[0] === this.pos)![1]; if (!this.pt) return this.posPlot.message(t, '計算中…');
     const struct = this.pos === 'ge' || this.pos === 'dop';
@@ -126,11 +129,18 @@ export class App {
     if (d.ok && this.p.selfHeat) it.push(['T_j', `${m.tj.toFixed(1)} K`], ['P', eng(m.pow, 'W')]);
     const vr = vsatRatio(m.ic, this.p.Nc);
     this.params.vsatNote(this.p.vsat ? '' : d.ok && vr > VSAT_WARN ? `⚠ Velocity saturation 已關閉，但 I_C 已達 q·v_sat·N_C 的 ${(vr * 100).toFixed(0)}%。這個電流下 mobility 模型會高估速度，I_C、β 與 f_T 不可信，請開啟。` : '△ Velocity saturation 已關閉（教學與提問的範例沿用這個條件）。低電流時影響不大，高電流時請開啟。', !this.p.vsat && d.ok && vr > VSAT_WARN);
-    this.metrics.replaceChildren(...it.map(([k, v]) => h('div', {}, h('span', {}, rich(k)), h('b', {}, v))), ...(!this.p.vsat && d.ok && vr > VSAT_WARN ? [h('div', { class: 'warnbox' }, '⚠ 電流過高，請開啟 velocity saturation')] : []));
+    this.metrics.replaceChildren(...[...it.map(([k, v]) => h('div', {}, h('span', {}, rich(k)), h('b', {}, v))), ...(!this.p.vsat && d.ok && vr > VSAT_WARN ? [h('div', { class: 'warnbox' }, '⚠ 電流過高，請開啟 velocity saturation')] : [])], this.slow);
+  }
+  /** 一句話指出最慢的一段；由目前結果產生 */
+  private drawSlow() {
+    const r = this.pt?.dev, D = r && this.mode === 'explore' && this.scene.look.delay ? delayOf(r) : null; this.slow.hidden = !(this.mode === 'explore' && this.scene.look.delay && r?.ok); if (this.slow.hidden) return;
+    if (!D) { this.slow.replaceChildren(rich('V_BE 太低，電流太小，無法計算延遲；改以結構顯示。')); return; }
+    this.slow.replaceChildren(h('b', {}, rich(`最慢：${D.top.name}，${fs(D.top.tau)}（占 ${pct(D.top.share)}）`)), rich(`　總延遲 ${fs(D.total)}，對應 f_T ${eng(r!.metrics.fT, 'Hz')}。${advice(D)}`));
   }
   private drawLook() {
-    const L = this.scene.look, t = (k: keyof typeof L, n: string) => h('button', { class: L[k] ? 'on' : '', 'aria-pressed': String(L[k]), onclick: () => { L[k] = !L[k]; this.scene.refresh(); this.drawLook(); } }, n);
-    this.lookBar.replaceChildren(t('cut', '剖開'), t('dep', 'Depletion region'), t('band', 'Ec 地形'), t('particles', '粒子'), h('button', { onclick: () => this.scene.reset() }, '重設視角'), this.maxBtn);
+    const L = this.scene.look, t = (k: keyof typeof L, n: string) => h('button', { class: L[k] ? 'on' : '', 'aria-pressed': String(L[k]), onclick: () => { L[k] = !L[k]; this.scene.refresh(); this.drawLook(); this.drawSlow(); this.drawMetrics(); } }, n);
+    this.lookBar.replaceChildren(t('delay', '延遲著色'), t('cut', '剖開'), t('dep', 'Depletion region'), t('band', 'Ec 地形'), t('particles', '粒子'), h('button', { onclick: () => this.scene.reset() }, '重設視角'), this.maxBtn);
+    if (L.delay) { const c = HEAT[document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light']; this.lookBar.append(h('p', { class: 'hint' }, '占總延遲　0% ', h('i', { class: 'ramp', style: `background:linear-gradient(90deg,${c.join(',')})` }), ` ${HEAT_MAX * 100}% 以上。`, rich('延遲 = 儲存電荷變化／I_C 變化，因此 E-B 與 C-B 區是充電時間。這裡的 base 延遲是小訊號值，會比上方穩態定義的 τ_B 大。不含 r_b、r_c 與寄生電容；base 區放大顯示。'))); return; }
     this.lookBar.append(h('p', { class: 'hint' }, h('i', { class: 'dot e' }), 'electron　', h('i', { class: 'dot hh' }), 'hole　', h('i', { class: 'dot ge' }), 'Ge 含量　', h('i', { class: 'dot dp' }), 'depletion。粒子為示意，數量與速度隨 log(I) 變化；base 區放大顯示。'));
   }
   private drawChips() {

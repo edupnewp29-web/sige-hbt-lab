@@ -1,5 +1,6 @@
 /** 版次的唯一來源；新版加在最前面，並同步 package.json 的 version（tests/version.test.ts 會檢查） */
 export const RELEASES: { v: string; date: string; notes: string }[] = [
+  { v: '1.9.0', date: '2027-01-01', notes: '3D 圖改為顯示「電子在哪裡花掉最多時間」：各區依延遲著色，標出時間與占比，並指出最慢的一段與改善方向；粒子預設關閉。比較頁新增延遲對照表。修正高電流時 C-B depletion region 畫得過窄。' },
   { v: '1.8.0', date: '2026-12-30', notes: '「理論基礎」新增詳細的數值方法：網格、離散、求解、收斂條件、失敗處理與實測精度。' },
   { v: '1.7.0', date: '2026-12-30', notes: '新增「理論基礎」分頁：說明模擬使用的方程式、原理、假設、驗證方式，並逐項列出出處與核對程度。' },
   { v: '1.6.0', date: '2026-12-25', notes: '新增「電路」分頁：cascode LNA、differential pair、LC VCO、power amplifier，以及 CPO 用的 TIA 與 modulator driver。每個電路附電路圖、「目前最大的限制」排序與 base doping 取捨；元件可用本 App 的 1D solver 或 IHP SG13G2 官方 model。Velocity saturation 改為預設開啟，並新增 f_T 的三種比法。' },
