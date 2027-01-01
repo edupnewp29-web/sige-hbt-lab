@@ -19,3 +19,10 @@ describe('3D 圖的延遲分區', () => {
   });
   test('高電流時 C-B 空乏區仍涵蓋有電場的範圍，不會縮成一條線', () => { const { r } = at(I, 0.85); expect(r.profile.depC[1] - r.profile.depC[0]).toBeGreaterThan(I.Wc); });
 });
+test('Ge 在 base 內有轉折時（IFX），base 邊界仍在兩個接面附近，不會在轉折處中斷', () => {
+  for (const vbe of [0.7, 0.75, 0.8, 0.85, 0.9]) {
+    const r = solvePoint(PRESETS.IFX, { vbe, vce: vbe + 0.4 }, true), g = r.metrics.regional!, je = PRESETS.IFX.We, jc = je + PRESETS.IFX.Wb;
+    expect(Math.abs(g.edge[1] - je)).toBeLessThan(1.5); expect(Math.abs(g.edge[2] - jc)).toBeLessThan(1.5); expect(g.tauB).toBeGreaterThan(0.8 * r.metrics.tauB);
+    expect((g.tauE + g.tauEB + g.tauB + g.tauBC + g.tauC) / r.metrics.tauEC).toBeCloseTo(1, 1);
+  }
+});

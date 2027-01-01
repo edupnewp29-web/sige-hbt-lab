@@ -3,7 +3,7 @@ import { GEO } from '../circuit/fromSolver';
 import { junctions } from '../physics/material';
 import type { DeviceParams } from '../physics/params';
 import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
-import type { Series, Spec } from './plot';
+import { keyOf, refKey, type Series, type Spec } from './plot';
 
 export const COL = { e: 'var(--s1)', h: 'var(--s2)', c: 'var(--s3)', d: 'var(--s4)', m: 'var(--s5)', z: 'var(--ink2)' };
 export interface PosCtx { dev: PointResult; ref: PointResult | null; refName: string; zoom: 'base' | 'all'; /** 能帶圖疊上 0 V 熱平衡 */ zero?: boolean }
@@ -17,41 +17,43 @@ export const EL_CHARTS = [
 export type PosKey = (typeof POS_CHARTS)[number][0]; export type ElKey = (typeof EL_CHARTS)[number][0];
 
 export function regions(p: DeviceParams) { const j = junctions(p); return [{ x0: 0, x1: j.je, label: 'Emitter', tint: 'r-e' }, { x0: j.je, x1: j.jc, label: 'Base', tint: 'r-b' }, { x0: j.jc, x1: j.sub, label: 'Collector', tint: 'r-c' }, { x0: j.sub, x1: j.L, label: 'Sub', tint: 'r-s' }]; }
-export function xRange(p: DeviceParams, zoom: 'base' | 'all'): [number, number] {
-  const j = junctions(p); if (zoom === 'all') return [0, j.L];
-  const m = Math.max(25, p.Wb * 0.7); return [Math.max(0, j.je - m), Math.min(j.L, j.jc + m * 1.6)];
+/** 有對照元件時向右延伸到對照元件的 C-B junction，但最多 3 倍，避免目前元件被壓得太小；對照元件已平移到 E-B junction 對齊 */
+export function xRange(p: DeviceParams, zoom: 'base' | 'all', r?: DeviceParams): [number, number] {
+  const j = junctions(p), d = r ? p.We - r.We : 0, q = junctions(r ?? p), L = Math.max(j.L, q.L + d); if (zoom === 'all') return [Math.min(0, d), L];
+  const m = Math.max(25, p.Wb * 0.7), own = Math.min(j.L, j.jc + m * 1.6); return [Math.max(0, j.je - m), Math.min(L, Math.max(own, Math.min(q.jc + d + 25, j.je + 3 * (own - j.je))))];
 }
 export function posSpec(k: PosKey, c: PosCtx): Spec {
-  const a = c.dev.profile, r = c.ref?.profile, p = c.dev.params;
+  const a = c.dev.profile, r = c.ref?.profile, p = c.dev.params, rp = c.ref?.params, dx = rp ? p.We - rp.We : 0, al = (x: ArrayLike<number>) => (dx ? Float64Array.from(x, (v) => v + dx) : x);
+  const geo = !!rp && (['We', 'Wb', 'Wc', 'Wsub'] as const).some((k) => rp[k] !== p[k]), cap = (...t: (string | undefined)[]) => [...t, geo ? `虛線為「${c.refName}」，以 E-B junction 對齊；底色分區為目前元件。${c.zoom === 'base' && xRange(p, 'base', rp)[1] < p.We + rp!.Wb ? '對照元件較厚，超出範圍；按「顯示全元件」可看全部。' : ''}` : ''].filter(Boolean).join('') || undefined;
   const mk = (name: string, color: string, f: (q: typeof a) => ArrayLike<number>, X: (q: typeof a) => ArrayLike<number> = (q) => q.x, dash?: string): Series[] => [
-    { name, color, x: X(a), y: f(a), dash }, ...(r ? [{ name: `${name}（${c.refName}）`, color, x: X(r), y: f(r), ref: true, width: 1.5, dash: dash ? '2 5' : undefined }] : [])];
-  const base = { xLabel: '位置 x（nm）', x: xRange(p, c.zoom), regions: regions(p), positional: true, fx: (v: number) => `${v.toFixed(1)} nm` };
+    { name, color, x: X(a), y: f(a), dash }, ...(r ? [{ name: `${name}（${c.refName}）`, key: refKey(name), color, x: al(X(r)), y: f(r), ref: true, width: 1.5, dash: dash ? '2 5' : undefined }] : [])];
+  const base = { xLabel: '位置 x（nm）', x: xRange(p, c.zoom, rp), regions: regions(p), note: cap(), marks: rp && rp.Wb !== p.Wb ? [{ x: p.We + rp.Wb, label: '對照 C-B' }] : undefined, positional: true, fx: (v: number) => `${v.toFixed(1)} nm` };
   const scale = (f: (q: typeof a) => Float64Array, s: number) => (q: typeof a) => f(q).map((v) => v * s);
   switch (k) {
     case 'band': { const e = c.zero ? c.dev.eq : undefined, z = e && { color: COL.z, x: e.x, width: 1.3 };
       // 疊 0 V 時線較多，對照元件的 quasi-Fermi level 預設隱藏（圖例可打開）
       const own = (s: Series[]) => (z ? s.map((v) => ({ ...v, off: v.ref })) : s);
-      return { ...base, title: 'Band diagram', yLabel: '能量（eV）', note: z ? '灰線為目前元件在 0 V（V_BE = V_CE = 0、300 K）的熱平衡能帶，E_F 為 0 eV。' : undefined, series: [...(z && e ? [{ ...z, name: 'Ec（0 V）', y: e.Ec }, { ...z, name: 'Ev（0 V）', y: e.Ev }, { ...z, name: 'E_F（0 V）', y: e.x.map(() => 0), dash: '7 3 1.5 3' }] : []), ...mk('Ec', COL.e, (q) => q.Ec), ...mk('Ev', COL.h, (q) => q.Ev), ...own(mk('Efn', COL.c, (q) => q.Efn, undefined, '2 3')), ...own(mk('Efp', COL.m, (q) => q.Efp, undefined, '2 3'))], height: 270 }; }
+      return { ...base, title: 'Band diagram', yLabel: '能量（eV）', note: cap(z ? '灰線為目前元件在 0 V（V_BE = V_CE = 0、300 K）的熱平衡能帶，E_F 為 0 eV。' : undefined), series: [...(z && e ? [{ ...z, name: 'Ec（0 V）', y: e.Ec }, { ...z, name: 'Ev（0 V）', y: e.Ev }, { ...z, name: 'E_F（0 V）', y: e.x.map(() => 0), dash: '7 3 1.5 3' }] : []), ...mk('Ec', COL.e, (q) => q.Ec), ...mk('Ev', COL.h, (q) => q.Ev), ...own(mk('Efn', COL.c, (q) => q.Efn, undefined, '2 3')), ...own(mk('Efp', COL.m, (q) => q.Efp, undefined, '2 3'))], height: 270 }; }
     case 'np': return { ...base, title: 'Electron／hole 濃度', yLabel: '濃度（cm⁻³）', ylog: true, minDecades: 14, series: [...mk('n', COL.e, (q) => q.n), ...mk('p', COL.h, (q) => q.p)], height: 250 };
     case 'ge': return { ...base, title: 'Ge profile', yLabel: 'Ge（%）', series: mk('Ge', COL.m, scale((q) => q.ge, 100)), height: 200 };
     case 'dop': { const v = [...a.dop, ...(r?.dop ?? [])].map(Math.abs).filter((q) => q > 0), lo = v.reduce((m, q) => Math.min(m, q), Infinity), hi = v.reduce((m, q) => Math.max(m, q), 0), pc = (q: typeof a) => q.ge.map((u) => u * 100);
       const struct = (q: DeviceParams) => JSON.stringify(Object.entries(q).filter(([k]) => !/^(ge|selfHeat|rth|vsat)/.test(k)).sort()), same = !!c.ref && struct(c.ref.params) === struct(p), rd = r && !same ? r : null, hasGe = (q: typeof a) => q.ge.some((u) => u > 0);
       return { ...base, y: [10 ** Math.floor(Math.log10(lo) - 0.15), 10 ** Math.ceil(Math.log10(hi) + 0.05)], y2: { label: 'Ge（%）', range: [0, 40], color: COL.m }, title: 'Doping 與 Ge profile', yLabel: '|Nd − Na|（cm⁻³）', ylog: true, series: [
       { name: 'Ge（%，右軸）', color: COL.m, x: a.x, y: pc(a), right: true, fill: true },
-      ...(r && hasGe(r) ? [{ name: `Ge（${c.refName}）`, color: COL.m, x: r.x, y: pc(r), right: true, ref: true, width: 1.5 }] : []),
+      ...(r && hasGe(r) ? [{ name: `Ge（${c.refName}）`, key: refKey('Ge'), color: COL.m, x: al(r.x), y: pc(r), right: true, ref: true, width: 1.5 }] : []),
       { name: 'n-type（Nd）', color: COL.e, x: a.x, y: a.dop.map((v) => (v > 0 ? v : NaN)) }, { name: 'p-type（Na）', color: COL.h, x: a.x, y: a.dop.map((v) => (v < 0 ? -v : NaN)) },
-      ...(rd ? [{ name: `Nd（${c.refName}）`, color: COL.e, x: rd.x, y: rd.dop.map((v) => (v > 0 ? v : NaN)), ref: true, width: 1.5 }, { name: `Na（${c.refName}）`, color: COL.h, x: rd.x, y: rd.dop.map((v) => (v < 0 ? -v : NaN)), ref: true, width: 1.5 }] : [])], height: 220,
-      note: r ? `${same ? `${c.refName}的 doping 與目前元件相同，不重複畫。` : ''}${hasGe(r) ? '' : `${c.refName}沒有 Ge。`}` : undefined }; }
+      ...(rd ? [{ name: `Nd（${c.refName}）`, key: refKey('Nd'), color: COL.e, x: al(rd.x), y: rd.dop.map((v) => (v > 0 ? v : NaN)), ref: true, width: 1.5 }, { name: `Na（${c.refName}）`, key: refKey('Na'), color: COL.h, x: al(rd.x), y: rd.dop.map((v) => (v < 0 ? -v : NaN)), ref: true, width: 1.5 }] : [])], height: 220,
+      note: cap(r && same ? `「${c.refName}」的 doping 與目前元件相同，不重複畫。` : '', r && !hasGe(r) ? `「${c.refName}」沒有 Ge。` : '') }; }
     case 'field': return { ...base, title: 'Electric field 與 quasi-electric field', yLabel: '電場（kV/cm）', series: [...mk('靜電場 −dψ/dx', COL.e, (q) => q.Ees, (q) => q.xm), ...mk('band grading 造成（只作用於 electron）', COL.m, (q) => q.Eqn, (q) => q.xm)], height: 250,
-      note: '負值代表把 electron 推向 +x（collector）。band edge 含 BGN，junction 處的尖峰來自 BGN 突變。' };
-    case 'recomb': return { ...base, title: 'Recombination rate', yLabel: 'R（cm⁻³s⁻¹）', ylog: true, minDecades: 12, series: [...mk('SRH', COL.c, (q) => q.srh), ...mk('Auger', COL.d, (q) => q.aug)], height: 230, note: '只畫正值；reverse-biased 區為淨 generation（負值）不顯示。' };
-    case 'charge': return { ...base, title: 'ΔV_BE = 1 mV 引起的載子變化', yLabel: '濃度變化（cm⁻³）', series: [...mk('Δn', COL.e, (q) => q.dn), ...mk('Δp', COL.h, (q) => q.dp)], height: 240, note: 'Δn ≈ Δp 重疊處是 diffusion（儲存）電荷；只有單一種載子的峰是 depletion region 邊界移動，也就是 depletion 電荷。' };
+      note: cap('負值代表把 electron 推向 +x（collector）。band edge 含 BGN，junction 處的尖峰來自 BGN 突變。') };
+    case 'recomb': return { ...base, title: 'Recombination rate', yLabel: 'R（cm⁻³s⁻¹）', ylog: true, minDecades: 12, series: [...mk('SRH', COL.c, (q) => q.srh), ...mk('Auger', COL.d, (q) => q.aug)], height: 230, note: cap('只畫正值；reverse-biased 區為淨 generation（負值）不顯示。') };
+    case 'charge': return { ...base, title: 'ΔV_BE = 1 mV 引起的載子變化', yLabel: '濃度變化（cm⁻³）', series: [...mk('Δn', COL.e, (q) => q.dn), ...mk('Δp', COL.h, (q) => q.dp)], height: 240, note: cap('Δn ≈ Δp 重疊處是 diffusion（儲存）電荷；只有單一種載子的峰是 depletion region 邊界移動，也就是 depletion 電荷。') };
   }
 }
 export function elSpec(k: ElKey, c: ElCtx): Spec {
   const D = c.g.dev, R = c.showRef ? c.g.ref : [];
   const vb = (r: SweepRow[]) => r.map((v) => v.vbe), ic = (r: SweepRow[]) => r.map((v) => v.ic * 1e3);
-  const mk = (name: string, color: string, f: (r: SweepRow) => number, X0 = vb): Series[] => { const X = c.axis ? (c.axis === 'vbe' ? vb : ic) : X0; return [{ name, color, x: X(D), y: D.map(f) }, ...(R.length ? [{ name: `${name}（${c.refName}）`, color, x: X(R), y: R.map(f), ref: true, width: 1.5 }] : [])]; };
+  const mk = (name: string, color: string, f: (r: SweepRow) => number, X0 = vb): Series[] => { const X = c.axis ? (c.axis === 'vbe' ? vb : ic) : X0; return [{ name, color, x: X(D), y: D.map(f) }, ...(R.length ? [{ name: `${name}（${c.refName}）`, key: refKey(name), color, x: X(R), y: R.map(f), ref: true, width: 1.5 }] : [])]; };
   const tx = c.axis === 'vbe' ? vb : ic;
   const cb = `V_CB 固定 ${c.vcb.toFixed(2)} V`, icx = { xLabel: 'I_C（mA，1 µm²）', xlog: true, x: [1e-5, 20] as [number, number], marks: [{ x: c.ic * 1e3, label: '目前偏壓' }] };
   switch (k) {
@@ -67,7 +69,7 @@ export function elSpec(k: ElKey, c: ElCtx): Spec {
     case 'tj': return { title: `接面溫度 T_j（${cb}）`, xLabel: 'V_BE（V）', yLabel: 'T_j（K）', series: mk('T_j', COL.h, (r) => r.tj), marks: [{ x: c.vbe, label: '目前偏壓' }], height: 250, y: [...D, ...R].every((r) => !(r.tj > 301)) ? [295, 310] : undefined, note: c.p.selfHeat ? `T_j = 300 K + R_th·P，R_th = ${c.p.rth.toPrecision(3)} K/W，整個元件均溫。曲線中斷處為熱失控。` : '自發熱目前關閉，元件固定 300 K。請在左側「自發熱」開啟。' };
     case 'output': {
       const nf = (o: OutCurve) => (c.norm ? 1 / (o.pts.find((q) => Math.abs(q.vce - 1) < 0.01)?.ic || NaN) : 1e3);
-      const conv = (l: OutCurve[], ref: boolean): Series[] => l.map((o, i) => ({ name: i === 0 ? (ref ? c.refName : '目前元件') : '', color: ref ? COL.h : COL.e, x: o.pts.map((q) => q.vce), y: o.pts.map((q) => q.ic * nf(o)), ref, width: i === 2 ? 2.4 : 1.4, label: ref || c.norm ? undefined : o.label.replace('I_B ', '') }));
+      const conv = (l: OutCurve[], ref: boolean): Series[] => l.map((o, i) => ({ name: i === 0 ? (ref ? c.refName : '目前元件') : '', key: i === 0 && ref ? refKey('') : undefined, color: ref ? COL.h : COL.e, x: o.pts.map((q) => q.vce), y: o.pts.map((q) => q.ic * nf(o)), ref, width: i === 2 ? 2.4 : 1.4, label: ref || c.norm ? undefined : o.label.replace('I_B ', '') }));
       return { title: c.outMode === 'vbe' ? 'Output curve（固定 V_BE）' : 'Output curve（固定 I_B）', xLabel: 'V_CE（V）', yLabel: c.norm ? 'I_C／I_C(V_CE = 1 V)' : 'I_C（mA，1 µm²）', series: [...conv(c.o?.dev ?? [], false), ...conv(c.showRef ? c.o?.ref ?? [] : [], true)], marks: [{ x: c.vce, label: '目前 V_CE' }], height: 260, y: c.norm && !c.p.selfHeat ? [0, 1.4] : undefined, note: c.p.selfHeat ? (c.outMode === 'vbe' ? '含自發熱：V_CE 越大功率越高，溫度上升使 I_C 繼續增加；曲線中斷處為熱失控。' : '含自發熱：I_B 目標取 300 K 的解，因此開與關的 I_B 相同。β 隨溫度下降時，I_C 會隨 V_CE 下降。') : undefined };
     }
   }
@@ -80,7 +82,7 @@ const unitOf = (s: Spec) => `${s.yLabel.match(/（([^（）]+)）/)?.[1] ?? s.yL
 const PREFIX: Record<string, string> = { fmax: 'f_max ', cap: '電容 ', ibp: 'I_B ' };
 export function catalog(charts: { key: string; title: string; spec: Spec }[]): Item[] {
   return charts.flatMap(({ key, title, spec }) => { const out: Item[] = [];
-    for (const q of spec.series) { if (q.right) continue; if (q.name) out.push({ id: `${key}|${q.name}`, chart: key, group: title, name: `${PREFIX[key] ?? ''}${q.name}`, unit: unitOf(spec), log: !!spec.ylog, label: spec.yLabel, minDecades: spec.minDecades, list: [q] }); else out.at(-1)?.list.push(q); }
+    for (const q of spec.series) { if (q.right) continue; if (q.name) out.push({ id: `${key}|${keyOf(q)}`, chart: key, group: title, name: `${PREFIX[key] ?? ''}${q.name}`, unit: unitOf(spec), log: !!spec.ylog, label: spec.yLabel, minDecades: spec.minDecades, list: [q] }); else out.at(-1)?.list.push(q); }
     return out; });
 }
 /** 右軸目前的單位：圖本身已有右軸時固定，否則取第一個單位與左軸不同的疊加項目 */
@@ -101,8 +103,8 @@ export function compose(base: Spec, picks: Pick[], items: Item[], remove: (id: s
   }
   return add.length ? { ...base, y, y2, minDecades: dec, series: [...base.series, ...add] } : base;
 }
-export function toCsv(point: PointResult | null, g: ElCtx['g'] | null, o: ElCtx['o'], tag: string): string {
-  const L: string[] = [`# SiGe HBT & BJT Interactive Lab v${VERSION} (${VERSION_DATE}), 1D teaching model`, `# device: ${tag}`];
+export function toCsv(point: PointResult | null, g: ElCtx['g'] | null, o: ElCtx['o'], tag: string, ref?: { name: string; p: DeviceParams }): string {
+  const L: string[] = [`# SiGe HBT & BJT Interactive Lab v${VERSION} (${VERSION_DATE}), 1D teaching model`, `# device: ${tag}`, ...(ref ? [`# reference: ${ref.name}`, `# reference params: ${JSON.stringify(ref.p)}`] : [])];
   if (point) {
     if (!point.ok) L.push('# WARNING: operating point NOT converged; profile omitted');
     else {

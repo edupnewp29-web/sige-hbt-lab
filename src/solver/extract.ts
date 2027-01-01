@@ -60,8 +60,9 @@ export function smallSignal(d: Device, s: State, dV = 1e-3): SmallSignal {
   const dI = c2.ic - c1.ic, dQ = q * AREA * Q, tau = dQ / dI;
   // Regional analysis（Cressler 12.3.3）：以 dn 與 dp 曲線在 space-charge region 內側的交點為電性接面
   let i0 = d.iB, i1 = d.iB;
-  while (i0 > 1 && dn[i0 - 1] <= dp[i0 - 1] * 1.02) i0--;
-  while (i1 < N - 2 && dn[i1 + 1] <= dp[i1 + 1] * 1.02) i1++;
+  // Ge 轉折處 dn 會比 dp 多幾 %（準中性 base 內的微小極化），不是接面；因此往外走到 dn 明顯大於 dp（×1.2）才停，取最後一個交點
+  for (let i = d.iB; i > 0 && dn[i] <= dp[i] * 1.2; i--) if (dn[i] <= dp[i] * 1.02) i0 = Math.max(1, i);
+  for (let i = d.iB; i < N - 1 && dn[i] <= dp[i] * 1.2; i++) if (dn[i] <= dp[i] * 1.02) i1 = Math.min(N - 2, i);
   // emitter 側：找 dn 再次等於 dp（emitter 內準中性）
   const K = (q * AREA) / dI;
   let tE = 0, tEB = 0, tB = 0, tBC = 0, tC = 0; const ex = new Float64Array(N);

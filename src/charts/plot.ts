@@ -1,15 +1,22 @@
 /** 輕量 SVG 線圖：單一 y 軸、log/linear、hover crosshair + tooltip、外部游標同步、表格檢視 */
 import { rich, richSvg, store } from '../ui/dom';
 /** 圖例的顯示狀態：鍵為「圖 id|系列名」。id 以 x: 開頭（探索頁）者寫入 localStorage */
-const shown = new Map<string, boolean>(); try { for (const [k, v] of Object.entries(JSON.parse(store.get('series') ?? '{}'))) shown.set(k, !!v); } catch { /* 格式錯誤時用預設 */ }
+const shown = new Map<string, boolean>(); try { for (const [k, v] of Object.entries(JSON.parse(oldKeys(store.get('series') ?? '{}')))) shown.set(k, !!v); } catch { /* 格式錯誤時用預設 */ }
 const save = () => store.set('series', JSON.stringify(Object.fromEntries([...shown].filter(([k]) => k.startsWith('x:')))));
 /** 恢復預設顯示項目；all = false 時保留探索頁的選擇 */
 export function resetShown(all: boolean) { for (const k of [...shown.keys()]) if (all || !k.startsWith('x:')) shown.delete(k); save(); }
-export const isShown = (id: string, q: Series) => shown.get(`${id}|${q.name}`) ?? !q.off;
+/** 對照系列的固定代號：更換對照元件時，圖例開關與疊圖選擇維持不變 */
+export const refKey = (name: string) => `${name}（對照）`;
+export const keyOf = (q: Series) => q.key ?? q.name;
+/** v1.13.0 以前以「Si BJT」命名的儲存值 */
+export function oldKeys(s: string) { return s.replaceAll('（Si BJT）', '（對照）'); }
+/** 元件名稱可由使用者輸入，放進 innerHTML 前先轉義 */
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+export const isShown = (id: string, q: Series) => shown.get(`${id}|${keyOf(q)}`) ?? !q.off;
 export function setShown(id: string, name: string, v: boolean) { shown.set(`${id}|${name}`, v); save(); }
 /** 依圖例狀態篩選；沒有名稱的系列跟隨前一個有名稱的系列 */
 export function visible(l: Series[], on: (q: Series) => boolean): Series[] { let keep = true; return l.filter((q) => { if (q.name) keep = on(q); return keep; }); }
-export interface Series { name: string; color: string; x: ArrayLike<number>; y: ArrayLike<number>; ref?: boolean; width?: number; label?: string; dots?: boolean; dash?: string; /** 畫在右軸（y2）；fill 為由 0 起的半透明色塊 */ right?: boolean; fill?: boolean; /** 預設隱藏，可由圖例打開 */ off?: boolean; /** 由其他圖疊加進來：點圖例即移除 */ remove?: () => void }
+export interface Series { name: string; /** 固定代號；沒有時用 name */ key?: string; color: string; x: ArrayLike<number>; y: ArrayLike<number>; ref?: boolean; width?: number; label?: string; dots?: boolean; dash?: string; /** 畫在右軸（y2）；fill 為由 0 起的半透明色塊 */ right?: boolean; fill?: boolean; /** 預設隱藏，可由圖例打開 */ off?: boolean; /** 由其他圖疊加進來：點圖例即移除 */ remove?: () => void }
 export interface Spec {
   title: string; xLabel: string; yLabel: string; xlog?: boolean; ylog?: boolean;
   x?: [number, number]; y?: [number, number]; /** 右軸；沒有 range 時依資料縮放 */ y2?: { label: string; range?: [number, number]; color: string; log?: boolean; minDecades?: number }; series: Series[];
@@ -71,12 +78,12 @@ export class Plot {
     const tb = document.createElement('button'); tb.className = 'mini'; tb.textContent = this.table ? '圖形' : '表格'; tb.onclick = () => { this.table = !this.table; this.draw(); }; if (this.tool) this.head.append(this.tool); this.head.append(tb);
     const seen = new Set<string>(), many = new Set(full.series.map((q) => q.name).filter(Boolean)).size > 1;
     this.legend.replaceChildren(...full.series.filter((q) => q.name && !seen.has(q.name) && seen.add(q.name)).map((q) => {
-      const d = document.createElement(many ? 'button' : 'span'); if (many) { const v = on(q); d.setAttribute('aria-pressed', String(v)); d.title = q.remove ? '點一下移除' : v ? '點一下隱藏' : '點一下顯示'; d.onclick = () => { if (q.remove) return q.remove(); setShown(this.id, q.name, !v); this.draw(); this.onLegend?.(); }; } d.innerHTML = `<svg width="22" height="8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" stroke="${q.color}" stroke-width="2.5" ${q.dash || q.ref ? `stroke-dasharray="${q.dash ?? '5 3'}"` : ''}/></svg>`; const t = document.createElement('b'); t.append(rich(q.name)); d.append(t); return d;
+      const d = document.createElement(many ? 'button' : 'span'); if (many) { const v = on(q); d.setAttribute('aria-pressed', String(v)); d.title = q.remove ? '點一下移除' : v ? '點一下隱藏' : '點一下顯示'; d.onclick = () => { if (q.remove) return q.remove(); setShown(this.id, keyOf(q), !v); this.draw(); this.onLegend?.(); }; } d.innerHTML = `<svg width="22" height="8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" stroke="${q.color}" stroke-width="2.5" ${q.dash || q.ref ? `stroke-dasharray="${q.dash ?? '5 3'}"` : ''}/></svg>`; const t = document.createElement('b'); t.append(rich(q.name)); d.append(t); return d;
     }));
     this.foot.replaceChildren(rich(s.note ?? ''));
     if (full.series.length && !s.series.length) { const d = document.createElement('div'); d.className = 'plot-msg'; d.textContent = '所有項目都已隱藏。點上方圖例可再顯示。'; this.body.append(d); return; }
     if (this.table) return this.drawTable(s);
-    const W = Math.max(240, this.body.clientWidth || 400), H = this.height(s), g = (this.g = { ...this.g, r: s.y2 ? 56 : 14, w: W, h: H });
+    const W = Math.max(240, this.body.clientWidth || 400), H = this.height(s), g = (this.g = { ...this.g, t: s.regions ? 22 : 10, r: s.y2 ? 56 : 14, w: W, h: H });
     const all: number[] = [], xs: number[] = [];
     for (const q of s.series) for (let i = 0; i < q.x.length && !q.right; i++) { const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || (s.x && (x < s.x[0] || x > s.x[1])) || (s.xlog && x <= 0)) continue; xs.push(x); if (!s.ylog || y > 0) all.push(y); }
     // 只剩右軸的項目時不畫左軸刻度
@@ -110,7 +117,7 @@ export class Plot {
     for (const r of s.regions ?? []) {
       const a = Math.max(g.l, this.sx(Math.max(r.x0, x0))), b = Math.min(g.l + pw, this.sx(Math.min(r.x1, x1))); if (!(b > a)) continue;
       mk('rect', { x: a, y: g.t, width: b - a, height: ph, class: r.tint ?? 'region' }, svg);
-      if (b - a > 24 && r.label) mk('text', { x: (a + b) / 2, y: g.t + 11, class: 'reg-t', 'text-anchor': 'middle' }, svg, b - a > r.label.length * 7 ? r.label : r.label[0]);
+      if (b - a > 24 && r.label) mk('text', { x: (a + b) / 2, y: g.t - 7, class: 'reg-t', 'text-anchor': 'middle' }, svg, b - a > r.label.length * 7 ? r.label : r.label[0]);
     }
     const logT = (a: number, b: number, max: number) => { const r: number[] = [], e0 = Math.ceil(Math.log10(a) - 1e-9), e1 = Math.floor(Math.log10(b) + 1e-9), st = Math.max(1, Math.ceil((e1 - e0) / max)); for (let e = e0; e <= e1; e += st) r.push(10 ** e); return r; };
     const lab = (v: number, log?: boolean) => { if (log) return `10${sup(Math.round(Math.log10(v)))}`; return Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < 1e-3) ? v.toExponential(1).replace('e+', 'e') : String(+v.toPrecision(4)); };
@@ -143,7 +150,7 @@ export class Plot {
     const base = s.series[0], n = base.x.length, step = Math.max(1, Math.floor(n / 40)), t = document.createElement('table');
     const rows: number[] = []; for (let i = 0; i < n; i += step) if (!s.x || (base.x[i] >= s.x[0] && base.x[i] <= s.x[1])) rows.push(i);
     const same = s.series.filter((q) => q.name || q.label);
-    t.innerHTML = `<thead><tr><th>${s.xLabel}</th>${same.map((q) => `<th>${q.name || ''} ${q.label ?? ''}</th>`).join('')}</tr></thead><tbody>${rows.map((i) => `<tr><td>${fmt(base.x[i], 4)}</td>${same.map((q) => `<td>${fmt(at(q, base.x[i]))}</td>`).join('')}</tr>`).join('')}</tbody>`;
+    t.innerHTML = `<thead><tr><th>${s.xLabel}</th>${same.map((q) => `<th>${esc(q.name || '')} ${esc(q.label ?? '')}</th>`).join('')}</tr></thead><tbody>${rows.map((i) => `<tr><td>${fmt(base.x[i], 4)}</td>${same.map((q) => `<td>${fmt(at(q, base.x[i]))}</td>`).join('')}</tr>`).join('')}</tbody>`;
     this.body.append(t);
   }
   private move(e: PointerEvent) {
@@ -162,7 +169,7 @@ export class Plot {
     for (const q of this.vis) {
       const y = at(q, x); if (!isFinite(y)) continue; const Y = (q.right ? this.sy2 : this.sy)(y);
       if (Y > g.t && Y < g.h - g.b) { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', String(X)); c.setAttribute('cy', String(Y)); c.setAttribute('r', '4'); c.setAttribute('fill', q.color); c.setAttribute('class', 'ring'); this.dots.append(c); }
-      h += `<div><i style="background:${q.color};${q.ref ? 'opacity:.55' : ''}"></i>${q.name || ''} ${q.name && q.label ? '' : q.label ?? ''}<span>${s.fy ? s.fy(y) : fmt(y)}</span></div>`;
+      h += `<div><i style="background:${q.color};${q.ref ? 'opacity:.55' : ''}"></i>${esc(q.name || '')} ${q.name && q.label ? '' : esc(q.label ?? '')}<span>${s.fy ? s.fy(y) : fmt(y)}</span></div>`;
     }
     if (!tip) { this.tip.hidden = true; return; }
     this.tip.innerHTML = h; this.tip.hidden = false;

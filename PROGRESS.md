@@ -50,7 +50,13 @@
 - 疊圖：`catalog`／`compose`（`src/charts/defs.ts`）把其他圖的系列併入目前的 `Spec`；單位由 `yLabel` 括號內文字與 log/linear 判斷。位置圖彼此可疊，電性圖除 output 外彼此可疊（`ElCtx.axis` 換成目前圖的橫軸）。
 - 選擇存在 localStorage（`hbtlab.picks`），「重設」清除。疊加項目用獨立的五色（`--x1`～`--x5`）。
 
-## v1.13.0（2027-01-01，只在本機，未推送）
+## v1.14.0（2027-01-01，只在本機，未推送）
+- 目前元件與對照元件可自由選擇；選單與「我的設計」在 `src/ui/devices.ts`，資料檢查在 `src/content/designs.ts`（任何一欄型別或範圍不合就整筆略過，不補值）。
+- 對照系列在圖例與疊圖中用固定代號「（對照）」（`refKey`），換對照時使用者的顯示選擇不會失效；舊的「（Si BJT）」儲存值讀取時轉換。
+- 修正 `smallSignal` 的 base 邊界：Ge 在 base 內的轉折使 Δn 比 Δp 多約 4%，原本 2% 的容許值會在該處停下。IFX 0.85 V 的 base 延遲由 6.6 改為 245 fs；IHP、GF、A、B 在 0.7–0.9 V 完全不變，C 只有 0.9 V（嚴重 base push-out）改變。
+- 低注入解析式改為只在「除了 Ge 與自發熱之外完全相同」時列出，避免不同元件誤用。
+
+## v1.13.0（2027-01-01，已上線）
 - 新增 preset GF（GlobalFoundries 9HP）與 IFX（Infineon DOTFIVE）。數值在 `src/physics/params.ts`，出處在 `src/content/foundries.ts`；`tests/foundries.test.ts` 檢查兩者一致，並鎖定原有四個 preset 的數值。
 - 換算規則：base width 取 As 與 B 曲線交點；base doping 為淨劑量除以寬度；collector 取分段平均；emitter 取交界往內 5 nm 的讀值（推估）。沒有為了接近文獻的 f_T 調整參數。
 - 沒加入：STMicroelectronics、Tower、NXP、TSMC，原因列在 `NOT_ADDED`。HAL 的 ST 相關論文擋自動讀取，沒有繞過；日後取得全文可再評估。

@@ -1,5 +1,6 @@
 /** 版次的唯一來源；新版加在最前面，並同步 package.json 的 version（tests/version.test.ts 會檢查） */
 export const RELEASES: { v: string; date: string; notes: string }[] = [
+  { v: '1.14.0', date: '2027-01-01', notes: '比較對象可自由選擇：「比較」頁可分別選目前元件與對照元件（IHP、GlobalFoundries、Infineon、A、B、C、同結構 Si BJT、自發熱關閉或你自己的設計），探索頁的虛線共用同一個選擇。新增「我的設計」：把參數命名儲存，可改名、更新、刪除，只存在這個瀏覽器。厚度不同的元件以 E-B junction 對齊。修正區域名稱被格線穿過，以及 Infineon 元件的延遲分區：v1.13.0 把大部分 base 延遲誤算到 emitter 與 collector（總延遲與 f_T 不受影響）。' },
   { v: '1.13.0', date: '2027-01-01', notes: '「參數」新增兩個業界元件：GlobalFoundries 9HP 與 Infineon DOTFIVE，剖面由公開論文的圖換算，逐項標明來源與推估。頁尾列出 STMicroelectronics、Tower、NXP、TSMC 的公開規格，以及沒有做成預設元件的原因。' },
   { v: '1.12.0', date: '2027-01-01', notes: '每張主圖新增「選擇項目」：可把其他分頁的任意項目疊進同一張圖，例如能帶圖加上載子濃度、電場或 Ge。單位不同的畫在右軸，選擇會保留。' },
   { v: '1.11.0', date: '2027-01-01', notes: 'AC 新增 f_max 對 I_C：分「含寄生假設」與「只含 intrinsic r_b 與 C_μ」兩條，寄生值列在圖下。Ge profile 疊進 Doping 圖，以右軸標示 %。能帶圖疊上 0 V 熱平衡能帶。點圖例可選擇要顯示的項目，選擇會保留。立體圖改放在 AC 的「3D 延遲」分頁。' },
