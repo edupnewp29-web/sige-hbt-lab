@@ -3,9 +3,9 @@ import { theoryView } from './theory';
 import { canPick, catalog, compose, EL_CHARTS, elSpec, MAX_PICK, POS_CHARTS, posSpec, toCsv, type ElCtx, type ElKey, type Item, type Pick, type PosKey } from '../charts/defs';
 import { isShown, Plot, resetShown, setShown, type Series, type Spec } from '../charts/plot';
 import { COEF } from '../physics/constants';
-import { BASELINES, DEFAULT_BIAS, DEFAULT_PRESET, PRESETS, VSAT_WARN, noGe, type Bias, type DeviceParams, type PresetKey } from '../physics/params';
+import { BASELINES, DEFAULT_BIAS, DEFAULT_PRESET, INDUSTRY, PRESETS, VSAT_WARN, isIndustry, noGe, type Bias, type DeviceParams, type PresetKey } from '../physics/params';
 import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
-import { IHP_NOTE, IHP_ROWS, IHP_SPEC } from '../content/ihp';
+import { NOT_ADDED, SOURCES } from '../content/foundries';
 import { maxButton, pageButton, restore } from './fullscreen';
 import { RELEASES, VERSION, VERSION_DATE } from '../content/version';
 import type { Action } from '../content/types';
@@ -67,7 +67,8 @@ export class App {
     left.body.append(this.params.el);
     right.body.append(h('div', { class: 'slides' }, h('div', { class: 'card' }, h('h3', {}, '沿位置 x'), this.posChips, this.posPlot.el), h('div', { class: 'card' }, h('h3', {}, '電性'), this.elChips, this.elPlot.el)));
     this.panels = [left, right, this.mp];
-    const foot = h('footer', { class: 'foot' }, h('p', {}, rich(DISCLAIMER)), h('details', {}, h('summary', {}, `版本紀錄（目前 v${VERSION}）`), h('ul', { class: 'rel' }, ...RELEASES.map((r) => h('li', {}, h('b', {}, `v${r.v}`), `　${r.date}　${r.notes}`)))), h('details', { id: 'ihp-src' }, h('summary', {}, 'IHP 預設元件：規格、來源與推估'), h('p', {}, IHP_NOTE), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['參數', '採用值', '性質', '說明與來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...IHP_ROWS.map((r) => h('tr', {}, ...r.map((t) => h('td', {}, rich(t)))))))), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['公開數據（實測或文獻模擬）', '數值', '來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...IHP_SPEC.map((r) => h('tr', {}, ...r.map((t) => h('td', {}, rich(t))))))))), h('details', {}, h('summary', {}, '係數與來源'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['說明', '數值', '單位', '來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...Object.values(COEF).map((c) => h('tr', {}, h('td', {}, c.desc), h('td', {}, String(c.value)), h('td', {}, c.unit), h('td', {}, c.src))))))));
+    const table = (head: string[], rows: readonly (readonly string[])[]) => h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...head.map((t) => h('th', {}, rich(t))))), h('tbody', {}, ...rows.map((r) => h('tr', {}, ...r.map((t) => h('td', {}, rich(t))))))));
+    const foot = h('footer', { class: 'foot' }, h('p', {}, rich(DISCLAIMER)), h('details', {}, h('summary', {}, `版本紀錄（目前 v${VERSION}）`), h('ul', { class: 'rel' }, ...RELEASES.map((r) => h('li', {}, h('b', {}, `v${r.v}`), `　${r.date}　${r.notes}`)))), ...INDUSTRY.map((k) => { const q = SOURCES[k]; return h('details', { class: 'src-t' }, h('summary', {}, `${q.title}：規格、來源與推估`), h('p', {}, q.note), table(['參數', '採用值', '性質', '說明與來源'], q.rows), table(['公開數據（實測或文獻模擬）', '數值', '來源'], q.spec)); }), h('details', { class: 'src-t' }, h('summary', {}, '沒有加入的公司與原因'), h('p', {}, '這些公司有公開規格，但找不到可用的垂直剖面。為了不把推估寫成該公司的製程，只列規格，不做成預設元件。'), table(['公司與製程', 'f_T／f_max', 'BV_CEO', '沒加入的原因', '來源'], NOT_ADDED)), h('details', {}, h('summary', {}, '係數與來源'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['說明', '數值', '單位', '來源'].map((t) => h('th', {}, t)))), h('tbody', {}, ...Object.values(COEF).map((c) => h('tr', {}, h('td', {}, c.desc), h('td', {}, String(c.value)), h('td', {}, c.unit), h('td', {}, c.src))))))));
     this.stagebox = h('div', { class: 'stagebox' }, stage, this.metrics, this.lookBar, this.cur3d);
     this.center = h('div', { class: 'center' }, this.stagebox, this.mp.el);
     root.append(top, h('main', { class: 'grid' }, left.el, dash, this.center, right.el), foot, this.tabs);
@@ -94,7 +95,7 @@ export class App {
   private get showRef() { return this.mode === 'compare' || this.overlay; }
   private fresh = false;
   private reset() { this.fresh = true; this.p = { ...PRESETS[DEFAULT_PRESET] }; this.bias = { ...DEFAULT_BIAS }; this.preset = DEFAULT_PRESET; this.refP = null; this.refName = 'Si BJT'; this.pos = 'band'; this.el = 'gummel'; this.dash = { ...DASH }; this.zoom = 'base'; this.out = 'vbe'; this.norm = false; this.overlay = true; resetShown(true); this.picks = {}; store.set('picks', '{}'); this.openMenu(null); this.scene.reset(); this.place3d(); this.drawLook(); this.drawChips(); this.solve(); }
-  private applyPreset(k: PresetKey) { this.fresh = true; if (k === DEFAULT_PRESET) this.bias = { ...DEFAULT_BIAS }; this.p = { ...PRESETS[k] }; this.preset = k; this.solve(); }
+  private applyPreset(k: PresetKey) { this.fresh = true; if (isIndustry(k)) this.bias = { ...DEFAULT_BIAS }; this.p = { ...PRESETS[k] }; this.preset = k; this.solve(); }
   private set(d: { p?: Partial<DeviceParams>; bias?: Partial<Bias> }) { if (d.p) { this.p = { ...this.p, ...d.p }; this.preset = ''; } if (d.bias) this.bias = { ...this.bias, ...d.bias }; this.solve(); }
   private action(a: Action) { restore(); resetShown(false);
     // 教學與提問的數字以 BASELINES 為條件；重現時沿用，介面 preset 則預設開啟 velocity saturation

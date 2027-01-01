@@ -33,6 +33,16 @@ export const PRESET_IHP: DeviceParams = {
   tau: COEF.tau.value, bgn: true, vsat: true, geMob: false, geDos: false, geEps: false,
   dEg: COEF.dEg.value, evRatio: COEF.evRatio.value, selfHeat: false, rth: COEF.rth.value,
 };
+/** GlobalFoundries 9HP：論文依量測校正的 TCAD 剖面換算；逐項來源見 src/content/foundries.ts */
+export const PRESET_GF: DeviceParams = {
+  ...PRESET_IHP, Ne: 3.9e19, NbE: 3.6e19, NbC: 3.6e19, Wb: 13, Nc: 1.9e18, Wc: 25, Nsub: 4e18, Wsub: 30,
+  geE: 0.055, geC: 0.26, geRamp: 5, geOffE: 0, geOffC: -1,
+};
+/** Infineon DOTFIVE 開發階段元件：論文的 SIMS 剖面換算；逐項來源見 src/content/foundries.ts */
+export const PRESET_IFX: DeviceParams = {
+  ...PRESET_IHP, Ne: 1.3e19, NbE: 3e19, NbC: 3e19, Wb: 18, Nc: 2.3e18, Wc: 47, Nsub: 4.8e18, Wsub: 92,
+  geE: 0.22, geC: 0.23, geRamp: 10, geOffE: 7, geOffC: 0,
+};
 export const PRESET_A: DeviceParams = {
   Ne: 5e19, We: 100, NbE: 5e18, NbC: 5e18, Wb: 40, Nc: 1e17, Wc: 300, Nsub: 1e19, Wsub: 100,
   geShape: 'trapezoidal', geE: 0.05, geC: 0.15, geRamp: 5, geOffE: 0, geOffC: 0,
@@ -43,14 +53,17 @@ export const PRESET_B: DeviceParams = { ...PRESET_A, geShape: 'none', geE: 0, ge
 export const PRESET_C: DeviceParams = {
   ...PRESET_B, Ne: 1e19, We: 300, NbE: 1e17, NbC: 1e17, Wb: 300, Nc: 1e16, Wc: 1000,
 };
-export type PresetKey = 'IHP' | 'A' | 'B' | 'C';
+export type PresetKey = 'IHP' | 'GF' | 'IFX' | 'A' | 'B' | 'C';
 /** 低電場基準：驗證、「我的提問」與教學文字中的數值都以此為條件（A、B、C 關閉 velocity saturation） */
-export const BASELINES: Record<PresetKey, DeviceParams> = { IHP: PRESET_IHP, A: PRESET_A, B: PRESET_B, C: PRESET_C };
+export const BASELINES: Record<PresetKey, DeviceParams> = { IHP: PRESET_IHP, GF: PRESET_GF, IFX: PRESET_IFX, A: PRESET_A, B: PRESET_B, C: PRESET_C };
 /** 介面上的 preset：velocity saturation 一律預設開啟 */
-export const PRESETS: Record<PresetKey, DeviceParams> = { IHP: PRESET_IHP, A: { ...PRESET_A, vsat: true }, B: { ...PRESET_B, vsat: true }, C: { ...PRESET_C, vsat: true } };
+export const PRESETS: Record<PresetKey, DeviceParams> = { IHP: PRESET_IHP, GF: PRESET_GF, IFX: PRESET_IFX, A: { ...PRESET_A, vsat: true }, B: { ...PRESET_B, vsat: true }, C: { ...PRESET_C, vsat: true } };
 /** velocity saturation 關閉時，電流密度達 q·v_sat·N_C 的多少比例開始警告（本專案設定） */
 export const VSAT_WARN = 0.3;
 export const noGe = (p: DeviceParams): DeviceParams => ({ ...p, geShape: 'none', geE: 0, geC: 0 });
 /** 開啟頁面與按「重設」時的元件與偏壓 */
 export const DEFAULT_PRESET: PresetKey = 'IHP';
+/** 以業界文獻換算的 preset；選用時偏壓一併設為 DEFAULT_BIAS */
+export const INDUSTRY = ['IHP', 'GF', 'IFX'] as const;
+export const isIndustry = (k: string): k is (typeof INDUSTRY)[number] => (INDUSTRY as readonly string[]).includes(k);
 export const DEFAULT_BIAS: Bias = { vbe: 0.85, vce: 1.25 };

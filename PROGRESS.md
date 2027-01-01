@@ -22,30 +22,35 @@
 - SG13G2：`tools/sg13g2/gen.py` 重現。先重跑 PDK 內附的 DC、AC 測試，與官方參考輸出最大差 0.08%。Model 為 VBIC（Rev. 1.15）。
 - 計算核心 lna／diffpair／vco／pa／cpo／limits 與電路圖 diagrams 已寫好；介面是 `src/ui/circuit.ts`。
 
-## v1.7.0（2026-12-30，只在本機，未推送）
+## v1.7.0（2026-12-30，已上線）
 - 新增「理論基礎」分頁：說明模擬使用的方程式、原理、假設、驗證方式，並逐項列出出處與核對程度。
 - 內容在 `src/content/theory.ts`，畫面在 `src/ui/theory.ts`（四個 Lab 共用同一份）。改 solver 時要同步更新內容。
 
-## v1.8.0（2026-12-30，只在本機，未推送）
+## v1.8.0（2026-12-30，已上線）
 - 「理論基礎」新增詳細的數值方法：網格、離散、求解、收斂條件、失敗處理與實測精度。
 - 內容在 `src/content/numerics.ts`；改 solver 的網格、容差或演算法時要同步更新。
 
-## v1.9.0（2027-01-01，只在本機，未推送）
+## v1.9.0（2027-01-01，已上線）
 - 3D 圖預設改為延遲著色。數字來自 `smallSignal` 的 regional analysis（與「τ_EC 分解」圖相同），分區與說明句在 `src/solver/delay.ts`。教學與提問頁仍用結構圖與粒子。
 - 接近 Kirk effect 的判斷用 I_C／(q·v_sat·N_C) > 0.8，與各 preset 的 f_T 峰值位置相符。
 - C-B depletion region 邊界：高電流時 electron 濃度可超過 0.5·N_C，改以電場範圍補足（只影響 3D 顯示）。
 
-## v1.10.0（2027-01-01，只在本機，未推送）
+## v1.10.0（2027-01-01，已上線）
 - 探索頁改為四張主圖（`POS_GROUPS`、`EL_GROUPS` 定義每種圖屬於哪張卡片）。桌機時圖高填滿卡片（`Plot` 的 `fit`），手機為單欄。
 - 立體圖只在教學與提問頁顯示；其他頁面仍用原本的「圖表」面板。
 
-## v1.11.0（2027-01-01，只在本機，未推送）
+## v1.11.0（2027-01-01，已上線）
 - f_max：`highFreq`（`src/circuit/fromSolver.ts`），與電路分頁同一套 hybrid-π 與 Mason's U 外插；固定用 `GEO`，不跟電路分頁的輸入連動。只有 worker 以 `ac = true` 計算，驗證與測試的 sweep 不受影響。
 - `Plot` 支援右軸（`Spec.y2`、`Series.right`），目前只有 Doping 圖使用。
 - 立體圖在探索頁是 AC 卡片的「3D 延遲」分頁（`place3d` 搬動同一個 stagebox），與教學、提問頁共用一個 scene。
 - 能帶圖的 0 V 曲線取自 `Device.equilibrium()`（300 K），放在 `PointResult.eq`。
 - 點圖例可隱藏或顯示項目。探索頁的選擇存在 localStorage（`hbtlab.series`）；教學與提問按下一鍵設定時會恢復全部顯示，「重設」清除全部選擇。
 
-## v1.12.0（2027-01-01，只在本機，未推送）
+## v1.12.0（2027-01-01，已上線）
 - 疊圖：`catalog`／`compose`（`src/charts/defs.ts`）把其他圖的系列併入目前的 `Spec`；單位由 `yLabel` 括號內文字與 log/linear 判斷。位置圖彼此可疊，電性圖除 output 外彼此可疊（`ElCtx.axis` 換成目前圖的橫軸）。
 - 選擇存在 localStorage（`hbtlab.picks`），「重設」清除。疊加項目用獨立的五色（`--x1`～`--x5`）。
+
+## v1.13.0（2027-01-01，只在本機，未推送）
+- 新增 preset GF（GlobalFoundries 9HP）與 IFX（Infineon DOTFIVE）。數值在 `src/physics/params.ts`，出處在 `src/content/foundries.ts`；`tests/foundries.test.ts` 檢查兩者一致，並鎖定原有四個 preset 的數值。
+- 換算規則：base width 取 As 與 B 曲線交點；base doping 為淨劑量除以寬度；collector 取分段平均；emitter 取交界往內 5 nm 的讀值（推估）。沒有為了接近文獻的 f_T 調整參數。
+- 沒加入：STMicroelectronics、Tower、NXP、TSMC，原因列在 `NOT_ADDED`。HAL 的 ST 相關論文擋自動讀取，沒有繞過；日後取得全文可再評估。

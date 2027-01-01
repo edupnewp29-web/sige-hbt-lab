@@ -92,6 +92,19 @@ $$
 
 f_T 偏低是因為 drift-diffusion 不含 velocity overshoot，剖面也經過簡化。它與 SG13G3Cu 的 470 GHz 相近只是巧合，因為實測值含本模型沒有的寄生與自發熱。
 
+## 其他業界元件（v1.13.0）
+
+「參數」面板另有兩個由公開論文的圖換算的元件，選用時偏壓同樣設為 V_BE 0.85 V、V_CE 1.25 V。逐項數值、性質與來源在 [`src/content/foundries.ts`](src/content/foundries.ts)，網頁頁尾也有同樣的表。
+
+| preset | 剖面來源 | 1D peak f_T（V_CE 1.25 V） | 文獻實測 f_T／f_max、BV_CEO |
+|---|---|---|---|
+| GF：GlobalFoundries 9HP | [Davidović et al.](https://www.osti.gov/servlets/purl/1535766) Fig. 4(c)，依 9HP 量測校正的 TCAD 結構 | 363 GHz（13 mA/µm²） | 300／360 GHz、1.7 V |
+| IFX：Infineon DOTFIVE | [Kamrani 博士論文](https://publications.rwth-aachen.de/record/699408) Fig. 2.5，SIMS | 283 GHz（9 mA/µm²） | 240／380 GHz、1.5 V（10 mA/µm²） |
+
+- 兩者都不是公司公布的製程剖面；IFX 是開發階段元件，不是量產的 B11HFC。Emitter 濃度與厚度、熱阻為推估或沿用 IHP 的值。
+- 1D 計算不含寄生，所以比實測高屬預期。沒有為了接近文獻而調整參數。本 App 不計算 BV_CEO。
+- STMicroelectronics、Tower、NXP、TSMC 找不到可用的公開垂直剖面，因此只在頁尾列規格與原因，沒有做成 preset。
+
 ## 自發熱（self-heating，v1.5.0）
 
 左側「自發熱」開關，預設關閉。開啟後求 T_j = 300 K + R_th·P 的穩態解，P = I_C·V_CE + I_B·V_BE。
@@ -168,7 +181,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 ## 驗證結果
 
-2027-01-01 於 Windows 11、Node 24.24.0 執行。`npm test`：14 個檔案、81 項測試全數通過。
+2027-01-01 於 Windows 11、Node 24.24.0 執行。`npm test`：15 個檔案、87 項測試全數通過。
 
 | 檢查 | Preset A | Preset B | Preset C | 門檻 |
 |---|---|---|---|---|
@@ -185,6 +198,8 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 | τ_B 對 W²／(2D_n) | – | 9.8% | 9.2% | < 30%（自訂） |
 
 IHP 預設：網格加倍後 I_C 變化 0.337%、I_B 0.109%；E-B built-in potential 誤差 0.023%；Gummel 對 Newton 7.8e-15；I_C 對 Kroemer 積分 0.05%（該式假設低電場 mobility，比對時關閉 velocity saturation）。
+
+GF／IFX：網格加倍後 I_C 變化 0.086%／0.058%；Gummel 對 Newton 8.4e-15／3.8e-14；I_C 對 Kroemer 積分 0.38%／0.21%（同樣關閉 velocity saturation 比對）。
 
 SiGe 對 Si（Preset A 對 B，V_BE 0.65 V、V_CE 1.65 V）：
 

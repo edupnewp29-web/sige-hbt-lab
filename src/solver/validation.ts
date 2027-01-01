@@ -1,6 +1,6 @@
 import { Vt, ni0 } from '../physics/constants';
 import { power, solveAt, solveOp, T_AMB, T_MAX, type Op } from './thermal';
-import { PRESET_A, PRESET_B, PRESET_C, PRESET_IHP, type DeviceParams } from '../physics/params';
+import { PRESET_A, PRESET_B, PRESET_C, PRESET_GF, PRESET_IFX, PRESET_IHP, type DeviceParams } from '../physics/params';
 import { Device, type State } from './device';
 import { CIRCUIT_VALIDATIONS } from '../circuit/validation';
 import { analyticRatios, baseSheet, baseTransit, earlyVoltage, interp, kroemerIc, neutralBase, smallSignal } from './extract';
@@ -33,7 +33,7 @@ export function currentUniformity(d: Device, s: State) {
 }
 
 type Fn = () => Check[];
-const each = (f: (n: string, p: DeviceParams) => Check): Check[] => [f('IHP', PRESET_IHP), f('A', PRESET_A), f('B', PRESET_B), f('C', PRESET_C)];
+const each = (f: (n: string, p: DeviceParams) => Check): Check[] => [f('IHP', PRESET_IHP), f('GF', PRESET_GF), f('IFX', PRESET_IFX), f('A', PRESET_A), f('B', PRESET_B), f('C', PRESET_C)];
 
 export const VALIDATIONS: { id: string; title: string; run: Fn }[] = [
   { id: 'eq', title: '平衡態', run: () => each((n, p) => {
@@ -122,7 +122,7 @@ export const VALIDATIONS: { id: string; title: string; run: Fn }[] = [
       value: `A：${pct(a.inj, 1)}／${pct(a.sc, 1)}／${pct(a.base, 1)}；B：${pct(b.inj, 1)}／${pct(b.sc, 1)}／${pct(b.base, 1)}`, target: '只報告' }];
   } },
   { id: 'kroemer', title: 'Moll–Ross／Kroemer 積分', run: () => each((n, p0) => {
-    // 解析積分假設低電場 mobility，因此比對時關閉 velocity saturation（只有 IHP 預設原本開啟）
+    // 解析積分假設低電場 mobility，因此比對時關閉 velocity saturation（業界 preset 原本開啟）
     const p = { ...p0, vsat: false }, d = new Device(p), s = d.solve({ vbe: 0.6, vce: 1.6 }), ic = d.currents(s).ic, k = kroemerIc(d, s);
     return { id: `kro-${n}`, group: (n === 'C' ? '交叉檢查' : 'SiGe 對 Si') as Check['group'], name: `I_C 對 Moll–Ross／Kroemer 積分（${n}，V_BE 0.6 V${p0.vsat ? '，比對時關閉 vsat' : ''}）`, value: `${e(ic)} A`, target: `${e(k)} A（誤差 < 15%）`, error: pct(rel(ic, k)), pass: rel(ic, k) < 0.15 };
   }) },
@@ -136,6 +136,11 @@ export const VALIDATIONS: { id: string; title: string; run: Fn }[] = [
     const eps = 11.9 * 8.854e-14, W = p.Wc * 1e-7, Q = 1.602e-19 * p.Nc, th = 1.1e7 * Q * (1 + (2 * eps * (1 + 0.85)) / (Q * W * W)) * 1e-8;
     return [{ id: 'kirk', group: '交叉檢查', info: true, pass: true, name: 'Si BJT（vsat 開）β 降到峰值一半時的 I_C，對 Cressler 式 (6.53) 的 Kirk 起始電流', value: `${(on * 1e3).toFixed(2)} mA/µm²`, target: `${(th * 1e3).toFixed(2)} mA/µm²（只比數量級）`, error: `×${(on / th).toFixed(2)}`, note: 'β 減半與「電場歸零」是不同判準，因此只報告、不設門檻。' }];
   } },
+  { id: 'foundry', title: '其他業界 preset 對文獻', run: () => ([['GF', 'GlobalFoundries 9HP', PRESET_GF, 300, '300 GHz'], ['IFX', 'Infineon DOTFIVE', PRESET_IFX, 240, '240 GHz（10 mA/µm²）']] as const).map(([k, n, p, ref, t]): Check => {
+    const d = new Device(p); let s = d.equilibrium(), f = 0, ic = NaN, ok = true;
+    for (let v = 0.7; v <= 1.0001; v += 0.01) { s = d.solve({ vbe: v, vce: 1.25 }, s); ok &&= s.converged; const q = smallSignal(d, s); if (q.ok && q.fT > f) { f = q.fT; ic = d.currents(s).ic; } }
+    return { id: `ft-${k}`, group: '交叉檢查', info: true, pass: ok, name: `${n}（V_CE 1.25 V）的 1D peak f_T，對文獻實測`, value: `${(f / 1e9).toFixed(0)} GHz（${(ic * 1e3).toFixed(0)} mA/µm²）`, target: t, error: pct(f / (ref * 1e9) - 1, 0), note: '實測含寄生電容與電阻，1D 計算不含，所以偏高屬預期；剖面也簡化為矩形。沒有為了接近文獻而調整參數，只報告、不設門檻。' };
+  }) },
   { id: 'ihp', title: 'IHP 預設對文獻', run: () => {
     const d = new Device(PRESET_IHP); let s = d.equilibrium(), f = 0, ic = NaN, ok = true;
     const s0 = d.solve({ vbe: 0, vce: 0 }), rb = baseSheet(d, s0);

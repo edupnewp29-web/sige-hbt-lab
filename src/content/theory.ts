@@ -41,6 +41,8 @@ export const THEORY: Theory = {
     { id: 'szeEg', text: 'Sze & Ng 3rd ed.，書頁 15–16、38', use: '能隙與飽和速度的溫度變化', check: 'ok' },
     { id: 'cressNoise', text: 'Cressler & Niu (2003)，第 7 章，書頁 263–269', use: '散粒雜訊與雜訊指數', check: 'ok' },
     { id: 'pdk', text: 'IHP Open PDK，SG13G2 HBT 模型（VBIC）', use: '電路分頁的官方元件資料', check: 'ok', url: 'https://github.com/IHP-GmbH/IHP-Open-PDK' },
+    { id: 'gf9', text: 'Davidović et al., “Tunneling, Current Gain, and Transconductance in SiGe HBTs Operating at Millikelvin Temperatures”，Fig. 4(c)', use: 'GlobalFoundries 9HP 預設元件的剖面', check: 'ok', url: 'https://www.osti.gov/servlets/purl/1535766' },
+    { id: 'kamrani', text: 'Kamrani 博士論文（RWTH Aachen, 2017），Fig. 2.5，書頁 32', use: 'Infineon DOTFIVE 預設元件的剖面', check: 'ok', url: 'https://publications.rwth-aachen.de/record/699408' },
     ...NUMSRC,
     { id: 'own', text: '本專案的推導與教學假設（逐項列在頁尾「係數與來源」）', use: 'SRH 壽命、能隙窄化分配、少數載子溫度指數、單一熱阻、離散公式的異質接面改寫', check: 'own' },
   ],

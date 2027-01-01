@@ -1,11 +1,11 @@
 import { strainCheck } from '../physics/material';
-import { GE_MAX, GE_TRUST, type Bias, type DeviceParams, type PresetKey } from '../physics/params';
-import { IHP_NOTE } from '../content/ihp';
+import { GE_MAX, GE_TRUST, INDUSTRY, isIndustry, type Bias, type DeviceParams, type PresetKey } from '../physics/params';
+import { SOURCES } from '../content/foundries';
 import { chips, h, rich } from './dom';
 import { GeEditor } from './geEditor';
 interface Ctl { set(v: number): void }
 export class ParamPanel {
-  readonly el = h('div', { class: 'params' }); private ctl = new Map<string, Ctl>(); private chk = new Map<string, HTMLInputElement>(); private ge: GeEditor; private strain = h('div', { class: 'strain' }); private extra = h('div', { class: 'strain caution', role: 'note' }); private shape = h('div'); private pre = h('div'); private vs = h('div', { class: 'strain', role: 'note' }); private ihp = h('p', { class: 'hint' }, `${IHP_NOTE}來源見頁尾。`);
+  readonly el = h('div', { class: 'params' }); private ctl = new Map<string, Ctl>(); private chk = new Map<string, HTMLInputElement>(); private ge: GeEditor; private strain = h('div', { class: 'strain' }); private extra = h('div', { class: 'strain caution', role: 'note' }); private shape = h('div'); private pre = h('div'); private vs = h('div', { class: 'strain', role: 'note' }); private ihp = h('p', { class: 'hint' });
   constructor(private on: (p: Partial<DeviceParams>) => void, onBias: (b: Partial<Bias>) => void, private onPreset: (k: PresetKey) => void) {
     this.ge = new GeEditor(on);
     const P = (k: keyof DeviceParams) => (v: number) => on({ [k]: v });
@@ -32,8 +32,9 @@ export class ParamPanel {
   set(p: DeviceParams, b: Bias, preset: string) {
     this.cur = p; const v: Record<string, number> = { ...(p as unknown as Record<string, number>), vbe: b.vbe, vce: b.vce, geE: p.geE * 100, geC: p.geC * 100 };
     for (const [k, c] of this.ctl) c.set(v[k]); for (const [k, c] of this.chk) c.checked = !!(p as unknown as Record<string, boolean>)[k];
-    this.pre.replaceChildren(h('div', { class: 'preset' }, ...([['IHP', '先進 SiGe HBT'], ['A', '教學 SiGe HBT'], ['B', 'Si BJT 對照'], ['C', '傳統 Si BJT']] as const).map(([k, n]) => h('button', { class: preset === k ? 'on' : '', 'aria-pressed': String(preset === k), onclick: () => this.onPreset(k) }, h('b', {}, k), n))));
-    this.ihp.hidden = preset !== 'IHP';
+    const btns = (l: readonly (readonly [PresetKey, string])[]) => h('div', { class: 'preset' }, ...l.map(([k, n]) => h('button', { class: preset === k ? 'on' : '', 'aria-pressed': String(preset === k), onclick: () => this.onPreset(k) }, h('b', {}, k), n)));
+    this.pre.replaceChildren(h('div', { class: 'pre-h' }, '業界（由公開文獻換算）'), btns(INDUSTRY.map((k) => [k, SOURCES[k].label] as const)), h('div', { class: 'pre-h' }, '教學'), btns([['A', '教學 SiGe HBT'], ['B', 'Si BJT 對照'], ['C', '傳統 Si BJT']]));
+    this.ihp.hidden = !isIndustry(preset); if (isIndustry(preset)) this.ihp.textContent = `${SOURCES[preset].note}來源見頁尾。`;
     const sh = p.geE === 0 && p.geC === 0 ? 'none' : p.geE === p.geC ? 'box' : p.geE === 0 ? 'triangular' : p.geE > p.geC ? 'retrograde' : 'trapezoidal', mx = Math.max(p.geE, p.geC) || 0.15;
     this.shape.replaceChildren(chips([['box', 'Box'], ['triangular', 'Triangular'], ['trapezoidal', 'Trapezoidal'], ['retrograde', '倒三角'], ['none', '無 Ge']] as const, sh, (s) => this.on({ geShape: s, ...{ box: { geE: mx, geC: mx }, triangular: { geE: 0, geC: mx }, trapezoidal: { geE: +(mx / 3).toFixed(3), geC: mx }, retrograde: { geE: mx, geC: 0 }, none: { geE: 0, geC: 0 } }[s] }), 'Ge 形狀'));
     this.extra.hidden = Math.max(p.geE, p.geC) <= GE_TRUST; this.extra.textContent = `△ 外插範圍（Ge > ${GE_TRUST * 100}%）：能隙採線性式、mobility 未針對高 Ge 校正，結果只看趨勢。`;
