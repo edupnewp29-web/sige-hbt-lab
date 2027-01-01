@@ -1,6 +1,8 @@
 import { writeFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { VERSION, VERSION_DATE } from './src/content/version.ts';
+import { APP_ID } from './src/update/check.ts';
 
 const OUT = 'SiGe_HBT_Lab.html';
 /** `vite build --mode single`：把 JS、CSS、字型、Worker 全部塞進一個 HTML，可直接雙擊以 file:// 開啟 */
@@ -19,10 +21,16 @@ const single = (): Plugin => ({
     writeFileSync(OUT, page); console.log(`${OUT}  ${(page.length / 1024).toFixed(0)} kB`);
   },
 });
+/** 線上版：由 version.ts 產生 version.json，並在 index.html 標上版本，供開著的舊版比對 */
+const versionInfo = (): Plugin => ({
+  name: 'version-info',
+  transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'app-version', content: VERSION }, injectTo: 'head' }],
+  generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ app: APP_ID, v: VERSION, date: VERSION_DATE }) }); },
+});
 export default defineConfig(({ mode }) => ({
   base: './',
   worker: { format: 'iife' as const },
-  plugins: mode === 'single' ? [single()] : [],
+  plugins: mode === 'single' ? [single()] : [versionInfo()],
   build: { target: 'es2022', chunkSizeWarningLimit: 1200, ...(mode === 'single' ? { write: false, assetsInlineLimit: 1e8 } : {}) },
   test: { include: ['tests/*.test.ts'], environment: 'node' as const },
 }));

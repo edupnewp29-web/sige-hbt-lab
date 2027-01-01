@@ -1,7 +1,7 @@
 import { THEORY } from '../content/theory';
 import { theoryView } from './theory';
 import { canPick, catalog, compose, EL_CHARTS, elSpec, MAX_PICK, POS_CHARTS, posSpec, toCsv, type ElCtx, type ElKey, type Item, type Pick, type PosKey } from '../charts/defs';
-import { isShown, keyOf, oldKeys, Plot, resetShown, setShown, type Series, type Spec } from '../charts/plot';
+import { dumpShown, loadShown, isShown, keyOf, oldKeys, Plot, resetShown, setShown, type Series, type Spec } from '../charts/plot';
 import { CARD_CHARTS, resetCharts, type Card } from '../charts/reset';
 import { COEF } from '../physics/constants';
 import { BASELINES, DEFAULT_BIAS, DEFAULT_PRESET, INDUSTRY, PRESETS, VSAT_WARN, isIndustry, noGe, type Bias, type DeviceParams, type PresetKey } from '../physics/params';
@@ -15,6 +15,9 @@ import { sameDevice } from '../solver/compare';
 import { advice, delayOf, fs, pct } from '../solver/delay';
 import { SolverClient } from '../worker/client';
 import { chips, eng, h, rich, store } from './dom';
+import { resume, updateNotice } from './update';
+import { merge, oneOf, parse, within } from '../update/keep';
+import { checkParams, cleanName } from '../content/designs';
 import { CircuitView } from './circuit';
 import { CompareView, QaView, TeachView, ValidateView } from './modes';
 import { vsatRatio } from '../solver/extract';
@@ -53,8 +56,8 @@ export class App {
   constructor(root: HTMLElement) {
     this.root = root;
     this.theme(store.get('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')); this.font(+(store.get('font') ?? 1) || 1);
-    const stage = h('div', { class: 'stage' });
-    const top = h('header', { class: 'top' }, h('h1', {}, 'SiGe HBT／Si BJT 立體互動實驗室'), h('span', { class: 'ver', title: '版本紀錄在頁尾' }, `v${VERSION}（${VERSION_DATE}）`), this.status,
+    const upd = resume(), stage = h('div', { class: 'stage' });
+    const top = h('header', { class: 'top' }, h('h1', {}, 'SiGe HBT／Si BJT 立體互動實驗室'), h('span', { class: 'ver', title: '版本紀錄在頁尾' }, `v${VERSION}（${VERSION_DATE}）`), this.status, updateNotice(() => JSON.stringify(this.dump()), upd),
       h('div', { class: 'tools' }, h('button', { title: '縮小字體', 'aria-label': '縮小字體', onclick: () => this.font(this.fs - 0.1) }, 'A−'), h('button', { title: '放大字體', 'aria-label': '放大字體', onclick: () => this.font(this.fs + 0.1) }, 'A+'), h('button', { onclick: () => this.theme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }, '深／淺色'), h('button', { onclick: () => this.panels.forEach((x) => x.reset()) }, '重設版面'), pageButton(), this.csvBtn, h('button', { title: '元件、偏壓、對照元件與所有圖都回到預設；「我的設計」會保留', onclick: () => this.reset() }, '全部重設')));
     this.params = new ParamPanel((d) => this.set({ p: d }), (b) => this.set({ bias: b }), (k) => this.applyPreset(k));
     this.posPlot = new Plot((x) => this.cursor(x)); this.elPlot = new Plot();
@@ -83,8 +86,21 @@ export class App {
     this.center = h('div', { class: 'center' }, this.stagebox, this.mp.el);
     root.append(top, h('main', { class: 'grid' }, left.el, dash, this.center, right.el), foot, this.tabs);
     this.scene = new Scene3D(stage, (x) => { this.cursor(x); for (const [q] of this.posViews()) q.setCursor(x); });
-    const m0 = location.hash.slice(1) as Mode; this.setMode(MODES.some((v) => v[0] === m0) ? m0 : 'explore'); this.solve(true);
+    if (upd) this.restoreState(parse(upd.snap)); const m0 = location.hash.slice(1) as Mode; this.setMode(MODES.some((v) => v[0] === m0) ? m0 : 'explore'); this.solve(true);
     addEventListener('hashchange', () => this.hash());
+  }
+  /** 更新版本時暫存的狀態；「我的設計」、疊圖、主題與字體本來就存在瀏覽器 */
+  private dump() { return { p: this.p, bias: this.bias, preset: this.preset, refSel: this.refSel, refP: this.refP, refName: this.refName, pos: this.pos, el: this.el, zoom: this.zoom, out: this.out, norm: this.norm, overlay: this.overlay, dash: this.dash, looks: this.looks, shown: dumpShown(), ckt: this.ckt.dump() }; }
+  /** 逐欄檢查後還原；元件參數在新版不合格時整組維持預設 */
+  private restoreState(o: Record<string, unknown> | null) {
+    const p = checkParams(o?.p); if (!o || !p) return; const b = (o.bias ?? {}) as Partial<Bias>, B = [true, false] as const;
+    this.p = p; this.bias = { vbe: within(b.vbe, 0, 1, this.bias.vbe), vce: within(b.vce, 0, 3, this.bias.vce) };
+    const k = String(o.preset), d = lookup(k, this.designs); this.preset = d && sameDevice(d.p, p) ? k : '';
+    const r = String(o.refSel), q = lookup(r, this.designs), c = r === 'custom' ? checkParams(o.refP) : null;
+    if (r === 'cold') { this.refSel = r; this.refName = COLD; } else if (q || c) { this.refSel = r; this.refP = { ...(q?.p ?? c!) }; this.refName = q?.name ?? (cleanName(o.refName) || '釘選元件'); }
+    this.pos = oneOf(o.pos, CARD_CHARTS.pos, this.pos); this.el = oneOf(o.el, CARD_CHARTS.el, this.el); this.zoom = oneOf(o.zoom, ['base', 'all'] as const, this.zoom); this.out = oneOf(o.out, ['vbe', 'ib'] as const, this.out); this.norm = oneOf(o.norm, B, this.norm); this.overlay = oneOf(o.overlay, B, this.overlay);
+    const a = (o.dash ?? {}) as Record<string, unknown>; this.dash = { dop: 'dop', band: oneOf(a.band, POS_GROUPS.band[1], DASH.band), dc: oneOf(a.dc, EL_GROUPS.dc[1], DASH.dc), ac: oneOf(a.ac, [...EL_GROUPS.ac[1], 'd3' as const], DASH.ac) };
+    this.looks = merge(this.looks, o.looks); loadShown(o.shown); this.ckt.load(o.ckt, this.bias);
   }
   private hash() { const m = location.hash.slice(1) as Mode; if (MODES.some((v) => v[0] === m) && m !== this.mode) this.setMode(m); }
   private fs = 1;

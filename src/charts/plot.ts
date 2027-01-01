@@ -14,6 +14,9 @@ export function oldKeys(s: string) { return s.replaceAll('（Si BJT）', '（對
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export const isShown = (id: string, q: Series) => shown.get(`${id}|${keyOf(q)}`) ?? !q.off;
 export function setShown(id: string, name: string, v: boolean) { shown.set(`${id}|${name}`, v); save(); }
+/** 更新版本前後保留全部圖例狀態（含只在本次有效的其他頁） */
+export const dumpShown = () => Object.fromEntries(shown);
+export function loadShown(o: unknown) { if (!o || typeof o !== 'object') return; shown.clear(); for (const [k, v] of Object.entries(o)) if (typeof v === 'boolean') shown.set(k, v); save(); }
 /** 只恢復指定圖 id 的預設顯示項目 */
 export function clearShown(ids: string[]) { for (const k of [...shown.keys()]) if (ids.includes(k.slice(0, k.indexOf('|')))) shown.delete(k); save(); }
 /** 依圖例狀態篩選；沒有名稱的系列跟隨前一個有名稱的系列 */

@@ -33,7 +33,7 @@ $env:PATH = "$PWD\.tools\node;$env:PATH"
 
 - `main` 分支放原始碼，`gh-pages` 分支只放 `npm run build` 產生的 `dist/` 內容；Pages 由 `gh-pages` 分支發布。
 - 發新版時，在 `src/content/version.ts` 最前面加一筆，並同步 `package.json` 與 `package-lock.json` 的版次（測試會檢查一致）。
-- 更新網站：跑過 `npm test` 與 `npm run build` 後，把新的 `dist/` 內容推送到 `gh-pages`。
+- 更新網站：跑過 `npm test` 與 `npm run build` 後，把新的 `dist/` 內容推送到 `gh-pages`。`dist/version.json` 要一起上傳，開著的舊版靠它得知有新版。
 - `base` 為相對路徑，因此放在任何子路徑都可以執行。
 
 ## 七個模式
@@ -187,7 +187,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 ## 驗證結果
 
-2027-01-01 於 Windows 11、Node 24.24.0 執行。`npm test`：18 個檔案、115 項測試全數通過。
+2027-01-01 於 Windows 11、Node 24.24.0 執行。`npm test`：19 個檔案、125 項測試全數通過。
 
 | 檢查 | Preset A | Preset B | Preset C | 門檻 |
 |---|---|---|---|---|

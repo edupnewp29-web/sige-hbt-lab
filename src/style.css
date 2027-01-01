@@ -80,3 +80,6 @@ select{font:inherit;color:inherit;background:var(--pl);border:1px solid var(--li
 @media(min-width:901px) and (max-width:1300px){[data-mode=explore] .grid{min-height:860px}}
 .card-h{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
 .plot figcaption>span:first-child{flex:1;min-width:0}
+.upd{position:fixed;z-index:60;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 4.2rem);margin:0 max(.6rem,env(safe-area-inset-right)) 0 max(.6rem,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;padding:.7rem .9rem;background:var(--pl);color:var(--ink);border:1px solid var(--ax);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35)}.upd[hidden]{display:none}
+@media(min-width:600px){.upd{width:34rem;max-width:calc(100vw - 2rem);margin:0 auto}}
+.upd span{display:block;font-size:.85rem;color:var(--ink2);margin-top:.15rem}.upd-a{display:flex;gap:.5rem;margin-left:auto}.upd button{min-height:40px}.upd-a:empty{display:none}

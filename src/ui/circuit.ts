@@ -17,6 +17,7 @@ import { abs } from '../circuit/cplx';
 import { CKT, DEV_GLOSS, NOISE_NOTE, SCOPE } from '../content/circuits';
 import { SG_SPEC } from '../content/ihp';
 import { chips, eng, h, rich } from './dom';
+import { merge, oneOf } from '../update/keep';
 
 type Src = 'A' | 'B' | 'C';
 const KINDS: [Kind, string][] = [['lna', 'Cascode LNA'], ['diff', 'Differential pair'], ['vco', 'LC VCO'], ['pa', 'Power amplifier'], ['tia', 'TIA（CPO）'], ['drv', 'Modulator driver（CPO）']];
@@ -38,6 +39,12 @@ export class CircuitView {
     this.el.append(h('p', { class: 'scope' }, rich(`△ ${SCOPE}`)), h('div', { class: 'lab' }, '元件來源'), this.srcBox, h('div', { class: 'lab' }, '電路'), this.kindBox, h('div', { class: 'cgrid' }, this.left, this.right));
     for (const p of this.plots) p.tool = h('button', { class: 'mini', title: '只重設這張圖', onclick: () => p.resetSelf() }, '重設');
     this.charts.append(...this.plots.map((p) => h('section', { class: 'ck' }, p.el))); this.plots[2].el.parentElement!.hidden = false;
+  }
+  /** 更新版本前暫存、更新後還原的設定 */
+  dump() { return { kind: this.kind, src: this.src, S: this.S, g: this.g, sg: this.sg, lock: this.lock, target: this.target, bias: this.bias }; }
+  load(v: unknown, bias: Bias) {
+    const o = (v ?? {}) as Record<string, unknown>; this.kind = oneOf(o.kind, KINDS.map((k) => k[0]), this.kind); this.src = oneOf(o.src, ['A', 'B', 'C'] as const, this.src); this.S = merge(this.S, o.S); this.g = merge(this.g, o.g); this.sg = merge(this.sg, o.sg); this.lock = oneOf(o.lock, [true, false], true);
+    const b = o.bias as Bias | null; if (b && b.vbe === bias.vbe && b.vce === bias.vce && typeof o.target === 'number' && o.target > 0) { this.bias = { ...bias }; this.target = o.target; }
   }
   /** 元件或偏壓改變時呼叫。偏壓改變會更新目標 I_C；只改元件時沿用原目標（電路以電流偏壓） */
   solve(p: DeviceParams, bias: Bias, retarget = false) {

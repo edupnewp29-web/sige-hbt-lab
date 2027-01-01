@@ -50,7 +50,13 @@
 - 疊圖：`catalog`／`compose`（`src/charts/defs.ts`）把其他圖的系列併入目前的 `Spec`；單位由 `yLabel` 括號內文字與 log/linear 判斷。位置圖彼此可疊，電性圖除 output 外彼此可疊（`ElCtx.axis` 換成目前圖的橫軸）。
 - 選擇存在 localStorage（`hbtlab.picks`），「重設」清除。疊加項目用獨立的五色（`--x1`～`--x5`）。
 
-## v1.16.0（2027-01-01，只在本機，未推送）
+## v1.17.0（2027-01-01，只在本機，未推送）
+- 新版提示：`src/update/check.ts`（版本比較、檢查、更新流程）、`src/update/keep.ts`（還原時的欄位檢查）、`src/ui/update.ts`（提示畫面）。
+- `npm run build` 由 `version.ts` 產生 `dist/version.json`，並在 `index.html` 標上 `app-version`；發布時兩者都要上傳。
+- 按「立即更新」時先確認線上頁面已是新版、資源也取得到，才換網址載入；每次按下最多載入一次。
+- v1.16.0 以前沒有檢查程式，要先自行重新開啟一次，之後才會提示。
+
+## v1.16.0（2027-01-01，已推送 main）
 - 每張圖獨立重設：`src/charts/reset.ts` 定義每張卡片包含的圖種並清除圖例與疊圖；分頁、專屬選項與 3D 由 `App.resetCard` 處理；電路頁的圖用 `Plot.resetSelf`。
 - Output 的「固定 V_BE／I_B」與「歸一化」由探索頁 DC 與其他頁的電性圖共用，重設任一張都會還原。
 - 觸控游標線由 `Plot.pin` 留住；數值框位置由 `tipPos` 計算，並移到 figure 下，不再被圖框裁掉。
