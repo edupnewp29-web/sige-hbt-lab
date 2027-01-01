@@ -16,7 +16,7 @@ export const isShown = (id: string, q: Series) => shown.get(`${id}|${keyOf(q)}`)
 export function setShown(id: string, name: string, v: boolean) { shown.set(`${id}|${name}`, v); save(); }
 /** 依圖例狀態篩選；沒有名稱的系列跟隨前一個有名稱的系列 */
 export function visible(l: Series[], on: (q: Series) => boolean): Series[] { let keep = true; return l.filter((q) => { if (q.name) keep = on(q); return keep; }); }
-export interface Series { name: string; /** 固定代號；沒有時用 name */ key?: string; color: string; x: ArrayLike<number>; y: ArrayLike<number>; ref?: boolean; width?: number; label?: string; dots?: boolean; dash?: string; /** 畫在右軸（y2）；fill 為由 0 起的半透明色塊 */ right?: boolean; fill?: boolean; /** 預設隱藏，可由圖例打開 */ off?: boolean; /** 由其他圖疊加進來：點圖例即移除 */ remove?: () => void }
+export interface Series { name: string; /** 固定代號；沒有時用 name */ key?: string; color: string; x: ArrayLike<number>; y: ArrayLike<number>; ref?: boolean; width?: number; label?: string; dots?: boolean; dash?: string; /** 畫在右軸（y2）；fill 為由 0 起的半透明色塊 */ right?: boolean; fill?: boolean; /** 由該點垂直畫到軸底；只是畫法，不進表格與游標 */ drops?: { x: number; y: number }[]; /** 預設隱藏，可由圖例打開 */ off?: boolean; /** 由其他圖疊加進來：點圖例即移除 */ remove?: () => void }
 export interface Spec {
   title: string; xLabel: string; yLabel: string; xlog?: boolean; ylog?: boolean;
   x?: [number, number]; y?: [number, number]; /** 右軸；沒有 range 時依資料縮放 */ y2?: { label: string; range?: [number, number]; color: string; log?: boolean; minDecades?: number }; series: Series[];
@@ -138,6 +138,7 @@ export class Plot {
         const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || ((q.right ? s.y2?.log : s.ylog) && y <= 0) || (s.xlog && x <= 0)) { pen = false; continue; }
         const X = this.sx(x), Y = Math.max(-1e4, Math.min(1e4, sy(y))); d += `${pen ? 'L' : 'M'}${X.toFixed(1)} ${Y.toFixed(1)}`; pen = true; if (x <= x1 + 1e-9) last = [X, Y];
       }
+      for (const v of q.drops ?? []) d += `M${this.sx(v.x).toFixed(1)} ${Math.max(-1e4, Math.min(1e4, sy(v.y))).toFixed(1)}V${g.t + ph}`;
       if (q.fill && d && !(q.right && s.y2?.log)) mk('path', { d: `${d}L${this.sx(q.x[q.x.length - 1]).toFixed(1)} ${sy(0).toFixed(1)}L${this.sx(q.x[0]).toFixed(1)} ${sy(0).toFixed(1)}Z`, fill: q.color, opacity: 0.22 }, pl);
       mk('path', { d, fill: 'none', stroke: q.color, 'stroke-width': q.width ?? 2, 'stroke-linejoin': 'round', 'stroke-dasharray': q.dash ?? (q.ref ? '5 3' : 'none'), opacity: q.ref ? 0.85 : 1 }, pl);
       if (q.label && last) { let Y = Math.min(g.t + ph - 4, Math.max(g.t + 22, last[1] - 5)); for (let k = 0; k < 6 && used.some((u) => Math.abs(u - Y) < 12); k++) Y -= 12; used.push(Y); mk('text', { x: Math.min(last[0], g.l + pw) - 4, y: Y, class: 'dl', 'text-anchor': 'end' }, svg, q.label); }

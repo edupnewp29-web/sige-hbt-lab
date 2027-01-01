@@ -75,3 +75,6 @@ select{font:inherit;color:inherit;background:var(--pl);border:1px solid var(--li
 .dev-sel{display:inline-flex;align-items:center;gap:.35rem;font-size:.82rem;min-width:0}.dev-sel span{color:var(--ink2);white-space:nowrap}.dev-sel select{min-width:0;max-width:15rem;text-overflow:ellipsis}.dev-bar{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.2rem 0 .4rem}.strip-r{display:flex;flex-wrap:wrap;gap:.3rem .6rem;align-items:center}
 .designs input{border:1px solid var(--line);border-radius:5px;background:transparent;padding:.15rem .4rem;min-width:0;flex:1;font-size:.86rem}.d-save,.d-row{display:flex;gap:.3rem;margin:.3rem 0;align-items:center}.designs{max-width:34rem}.d-row>button:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left;font-size:.82rem;min-height:28px}.designs .mini{flex:none}.designs .warn,.designs .bad{color:var(--bad);border-color:var(--bad)}.designs .hint{margin:.25rem 0}
 @media(max-width:900px){.dev-bar .dev-sel{flex:1 1 100%}.dev-sel select{flex:1;max-width:none;min-height:36px;font-size:16px}.designs input{font-size:16px;min-height:34px}}
+/* 圖內文字加底色外框，曲線與格線穿過時仍可讀 */
+.plot .dl,.reg-t{paint-order:stroke;stroke:var(--pl);stroke-width:3px;stroke-linejoin:round}
+@media(min-width:901px) and (max-width:1300px){[data-mode=explore] .grid{min-height:860px}}

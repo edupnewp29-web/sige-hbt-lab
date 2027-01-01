@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { elSpec, POS_CHARTS, posSpec, toCsv, xRange, type ElCtx } from '../src/charts/defs';
+import { dopingLines, elSpec, POS_CHARTS, posSpec, toCsv, xRange, type ElCtx } from '../src/charts/defs';
 import { esc, keyOf, oldKeys } from '../src/charts/plot';
 import { checkParams, cleanName, MAX_DESIGNS, MAX_NAME, nameError, parseDesigns } from '../src/content/designs';
 import { noGe, PRESETS } from '../src/physics/params';
@@ -24,7 +24,7 @@ test('名稱清理、重複與數量上限', () => {
 const B = { vbe: 0.7, vce: 1.7 }, A = solvePoint(PRESETS.A, B, true), C = solvePoint(PRESETS.C, B, true), S = solvePoint(noGe(PRESETS.A), B, true), ctx = (ref: typeof A, refName: string) => ({ dev: A, ref, refName, zoom: 'base' as const, zero: true });
 test('厚度不同時以 E-B junction 對齊，只平移不改數值；範圍涵蓋兩者', () => {
   const dx = PRESETS.A.We - PRESETS.C.We; expect(dx).not.toBe(0);
-  for (const [k] of POS_CHARTS) { const s = posSpec(k, ctx(C, 'Preset C')), refs = s.series.filter((q) => q.ref); expect(s.note).toContain('E-B junction 對齊'); for (const q of refs) { const src = q.x.length === C.profile.x.length ? C.profile.x : C.profile.xm; expect(q.x[0]).toBeCloseTo(src[0] + dx, 9); expect(q.x[q.x.length - 1]).toBeCloseTo(src[src.length - 1] + dx, 9); } }
+  for (const [k] of POS_CHARTS) { const s = posSpec(k, ctx(C, 'Preset C')), refs = s.series.filter((q) => q.ref); expect(s.note).toContain('E-B junction 對齊'); for (const q of refs) { const L = dopingLines(PRESETS.C, C.profile.x), src: ArrayLike<number> = q.name.startsWith('Nd') ? L.nd.x : q.name.startsWith('Na') ? L.na.x : q.x.length === C.profile.x.length ? C.profile.x : C.profile.xm; expect(q.x[0]).toBeCloseTo(src[0] + dx, 9); expect(q.x[q.x.length - 1]).toBeCloseTo(src[src.length - 1] + dx, 9); } }
   const ec = posSpec('band', ctx(C, 'c')).series.find((q) => q.name === 'Ec（c）')!; expect(ec.y).toBe(C.profile.Ec);
   const na = posSpec('dop', ctx(C, 'c')).series.find((q) => q.name === 'Na（c）')!, first = Array.from(na.y).findIndex((v) => v > 0); expect(Math.abs(na.x[first] - PRESETS.A.We)).toBeLessThan(2);
   expect(xRange(PRESETS.IHP, 'base', PRESETS.IFX)[1]).toBeGreaterThan(PRESETS.IHP.We + PRESETS.IFX.Wb); expect(xRange(PRESETS.A, 'all', PRESETS.C)).toEqual([dx, 1500]); expect(xRange(PRESETS.A, 'base', noGe(PRESETS.A))).toEqual(xRange(PRESETS.A, 'base'));

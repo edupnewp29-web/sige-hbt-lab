@@ -1,6 +1,6 @@
 import { VERSION, VERSION_DATE } from '../content/version';
 import { GEO } from '../circuit/fromSolver';
-import { junctions } from '../physics/material';
+import { baseDoping, geKnots, junctions } from '../physics/material';
 import type { DeviceParams } from '../physics/params';
 import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
 import { keyOf, refKey, type Series, type Spec } from './plot';
@@ -22,6 +22,13 @@ export function xRange(p: DeviceParams, zoom: 'base' | 'all', r?: DeviceParams):
   const j = junctions(p), d = r ? p.We - r.We : 0, q = junctions(r ?? p), L = Math.max(j.L, q.L + d); if (zoom === 'all') return [Math.min(0, d), L];
   const m = Math.max(25, p.Wb * 0.7), own = Math.min(j.L, j.jc + m * 1.6); return [Math.max(0, j.je - m), Math.min(L, Math.max(own, Math.min(q.jc + d + 25, j.je + 3 * (own - j.je))))];
 }
+/** 繪圖用的 doping：直接取設定的剖面，junction 兩側各取該側的值。solver 的 junction 節點是兩側的控制體積平均，不能拿來畫 */
+export interface DopLine { x: number[]; y: number[]; /** 在 junction 由該值垂直畫到軸底（淨摻雜在此變號），不是資料點 */ drops: { x: number; y: number }[] }
+export function dopingLines(p: DeviceParams, mesh: ArrayLike<number>): { nd: DopLine; na: DopLine } {
+  const { je, jc, sub, L } = junctions(p), xb = [je, ...Array.from(mesh).filter((x) => x > je && x < jc), jc];
+  return { nd: { x: [0, je, je, jc, jc, sub, sub, L], y: [p.Ne, p.Ne, NaN, NaN, p.Nc, p.Nc, p.Nsub, p.Nsub], drops: [{ x: je, y: p.Ne }, { x: jc, y: p.Nc }] },
+    na: { x: xb, y: xb.map((x) => baseDoping(p, x)), drops: [{ x: je, y: p.NbE }, { x: jc, y: p.NbC }] } };
+}
 export function posSpec(k: PosKey, c: PosCtx): Spec {
   const a = c.dev.profile, r = c.ref?.profile, p = c.dev.params, rp = c.ref?.params, dx = rp ? p.We - rp.We : 0, al = (x: ArrayLike<number>) => (dx ? Float64Array.from(x, (v) => v + dx) : x);
   const geo = !!rp && (['We', 'Wb', 'Wc', 'Wsub'] as const).some((k) => rp[k] !== p[k]), cap = (...t: (string | undefined)[]) => [...t, geo ? `虛線為「${c.refName}」，以 E-B junction 對齊；底色分區為目前元件。${c.zoom === 'base' && xRange(p, 'base', rp)[1] < p.We + rp!.Wb ? '對照元件較厚，超出範圍；按「顯示全元件」可看全部。' : ''}` : ''].filter(Boolean).join('') || undefined;
@@ -36,14 +43,14 @@ export function posSpec(k: PosKey, c: PosCtx): Spec {
       return { ...base, title: 'Band diagram', yLabel: '能量（eV）', note: cap(z ? '灰線為目前元件在 0 V（V_BE = V_CE = 0、300 K）的熱平衡能帶，E_F 為 0 eV。' : undefined), series: [...(z && e ? [{ ...z, name: 'Ec（0 V）', y: e.Ec }, { ...z, name: 'Ev（0 V）', y: e.Ev }, { ...z, name: 'E_F（0 V）', y: e.x.map(() => 0), dash: '7 3 1.5 3' }] : []), ...mk('Ec', COL.e, (q) => q.Ec), ...mk('Ev', COL.h, (q) => q.Ev), ...own(mk('Efn', COL.c, (q) => q.Efn, undefined, '2 3')), ...own(mk('Efp', COL.m, (q) => q.Efp, undefined, '2 3'))], height: 270 }; }
     case 'np': return { ...base, title: 'Electron／hole 濃度', yLabel: '濃度（cm⁻³）', ylog: true, minDecades: 14, series: [...mk('n', COL.e, (q) => q.n), ...mk('p', COL.h, (q) => q.p)], height: 250 };
     case 'ge': return { ...base, title: 'Ge profile', yLabel: 'Ge（%）', series: mk('Ge', COL.m, scale((q) => q.ge, 100)), height: 200 };
-    case 'dop': { const v = [...a.dop, ...(r?.dop ?? [])].map(Math.abs).filter((q) => q > 0), lo = v.reduce((m, q) => Math.min(m, q), Infinity), hi = v.reduce((m, q) => Math.max(m, q), 0), pc = (q: typeof a) => q.ge.map((u) => u * 100);
-      const struct = (q: DeviceParams) => JSON.stringify(Object.entries(q).filter(([k]) => !/^(ge|selfHeat|rth|vsat)/.test(k)).sort()), same = !!c.ref && struct(c.ref.params) === struct(p), rd = r && !same ? r : null, hasGe = (q: typeof a) => q.ge.some((u) => u > 0);
+    case 'dop': { const A = dopingLines(p, a.x), R = rp && r ? dopingLines(rp, r.x) : null, v = [p, ...(rp ? [rp] : [])].flatMap((q) => [q.Ne, q.NbE, q.NbC, q.Nc, q.Nsub]), lo = Math.min(...v), hi = Math.max(...v), pc = (q: typeof a) => q.ge.map((u) => u * 100);
+      const struct = (q: DeviceParams) => JSON.stringify(Object.entries(q).filter(([k]) => !/^(ge|selfHeat|rth|vsat)/.test(k)).sort()), same = !!c.ref && struct(c.ref.params) === struct(p), rd = same ? null : R, hasGe = (q: typeof a) => q.ge.some((u) => u > 0), out = geKnots(p)[3][0] - junctions(p).jc;
+      const ln = (d: DopLine, name: string, color: string) => ({ name, color, x: d.x, y: d.y, drops: d.drops }), rl = (d: DopLine, n: string, color: string) => ({ ...ln(d, `${n}（${c.refName}）`, color), key: refKey(n), x: al(d.x), drops: d.drops.map((q) => ({ x: q.x + dx, y: q.y })), ref: true, width: 1.5 });
       return { ...base, y: [10 ** Math.floor(Math.log10(lo) - 0.15), 10 ** Math.ceil(Math.log10(hi) + 0.05)], y2: { label: 'Ge（%）', range: [0, 40], color: COL.m }, title: 'Doping 與 Ge profile', yLabel: '|Nd − Na|（cm⁻³）', ylog: true, series: [
       { name: 'Ge（%，右軸）', color: COL.m, x: a.x, y: pc(a), right: true, fill: true },
       ...(r && hasGe(r) ? [{ name: `Ge（${c.refName}）`, key: refKey('Ge'), color: COL.m, x: al(r.x), y: pc(r), right: true, ref: true, width: 1.5 }] : []),
-      { name: 'n-type（Nd）', color: COL.e, x: a.x, y: a.dop.map((v) => (v > 0 ? v : NaN)) }, { name: 'p-type（Na）', color: COL.h, x: a.x, y: a.dop.map((v) => (v < 0 ? -v : NaN)) },
-      ...(rd ? [{ name: `Nd（${c.refName}）`, key: refKey('Nd'), color: COL.e, x: al(rd.x), y: rd.dop.map((v) => (v > 0 ? v : NaN)), ref: true, width: 1.5 }, { name: `Na（${c.refName}）`, key: refKey('Na'), color: COL.h, x: al(rd.x), y: rd.dop.map((v) => (v < 0 ? -v : NaN)), ref: true, width: 1.5 }] : [])], height: 220,
-      note: cap(r && same ? `「${c.refName}」的 doping 與目前元件相同，不重複畫。` : '', r && !hasGe(r) ? `「${c.refName}」沒有 Ge。` : '') }; }
+      ln(A.nd, 'n-type（Nd）', COL.e), ln(A.na, 'p-type（Na）', COL.h), ...(rd ? [rl(rd.nd, 'Nd', COL.e), rl(rd.na, 'Na', COL.h)] : [])], height: 220,
+      note: cap('Doping 為 abrupt junction 的矩形等效剖面，實際製程是漸變的。', hasGe(a) && out > 0 ? `Ge 依設定延伸進 collector ${+out.toFixed(1)} nm，可延後 C-B 處的能帶障壁。` : '', r && same ? `「${c.refName}」的 doping 與目前元件相同，不重複畫。` : '', r && !hasGe(r) ? `「${c.refName}」沒有 Ge。` : '') }; }
     case 'field': return { ...base, title: 'Electric field 與 quasi-electric field', yLabel: '電場（kV/cm）', series: [...mk('靜電場 −dψ/dx', COL.e, (q) => q.Ees, (q) => q.xm), ...mk('band grading 造成（只作用於 electron）', COL.m, (q) => q.Eqn, (q) => q.xm)], height: 250,
       note: cap('負值代表把 electron 推向 +x（collector）。band edge 含 BGN，junction 處的尖峰來自 BGN 突變。') };
     case 'recomb': return { ...base, title: 'Recombination rate', yLabel: 'R（cm⁻³s⁻¹）', ylog: true, minDecades: 12, series: [...mk('SRH', COL.c, (q) => q.srh), ...mk('Auger', COL.d, (q) => q.aug)], height: 230, note: cap('只畫正值；reverse-biased 區為淨 generation（負值）不顯示。') };
@@ -108,7 +115,7 @@ export function toCsv(point: PointResult | null, g: ElCtx['g'] | null, o: ElCtx[
   if (point) {
     if (!point.ok) L.push('# WARNING: operating point NOT converged; profile omitted');
     else {
-      const q = point.profile; L.push(`# params: ${JSON.stringify(point.params)}`, `# bias: VBE=${point.metrics.bias.vbe} V, VCE=${point.metrics.bias.vce} V`, `# IC=${point.metrics.ic} A, IB=${point.metrics.ib} A, beta=${point.metrics.beta}, VA=${point.metrics.va} V, tauB=${point.metrics.tauB} s, fT=${point.metrics.fT} Hz, Tj=${point.metrics.tj} K, P=${point.metrics.pow} W`, '[profile]', 'x_nm,Ge,Nd-Na_cm-3,Ec_eV,Ev_eV,Efn_eV,Efp_eV,n_cm-3,p_cm-3,SRH_cm-3s-1,Auger_cm-3s-1');
+      const q = point.profile, e = point.params, j = junctions(e); L.push(`# params: ${JSON.stringify(point.params)}`, `# bias: VBE=${point.metrics.bias.vbe} V, VCE=${point.metrics.bias.vce} V`, `# IC=${point.metrics.ic} A, IB=${point.metrics.ib} A, beta=${point.metrics.beta}, VA=${point.metrics.va} V, tauB=${point.metrics.tauB} s, fT=${point.metrics.fT} Hz, Tj=${point.metrics.tj} K, P=${point.metrics.pow} W`, `# Nd-Na at the junction nodes (x = ${[j.je, j.jc, j.sub].join(', ')} nm) is the control-volume average of both sides used by the solver; the configured profile is abrupt: ${e.Ne} | ${-e.NbE} to ${-e.NbC} | ${e.Nc} | ${e.Nsub}`, '[profile]', 'x_nm,Ge,Nd-Na_cm-3,Ec_eV,Ev_eV,Efn_eV,Efp_eV,n_cm-3,p_cm-3,SRH_cm-3s-1,Auger_cm-3s-1');
       for (let i = 0; i < q.x.length; i++) L.push([q.x[i], q.ge[i], q.dop[i], q.Ec[i], q.Ev[i], q.Efn[i], q.Efp[i], q.n[i], q.p[i], q.srh[i], q.aug[i]].map((v) => +v.toPrecision(8)).join(','));
     }
   }
