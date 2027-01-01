@@ -3,12 +3,11 @@ import { PRESETS, PRESET_A, PRESET_B, DEFAULT_BIAS, noGe } from '../src/physics/
 import { fTat, fTpeak } from '../src/solver/compare';
 import { vsatRatio } from '../src/solver/extract';
 import { gummelSweep, outputSweep, solvePoint } from '../src/solver/jobs';
-test('介面 preset 一律預設開啟 velocity saturation，且 Gummel 與 output 全部收斂', () => {
-  for (const [k, p] of Object.entries(PRESETS)) {
-    expect(p.vsat, k).toBe(true);
-    for (const r of gummelSweep(p, 0.4)) expect(r.ok, `${k} V_BE ${r.vbe}`).toBe(true);
-    for (const c of outputSweep(p, { vbe: 0.75, vce: 1.25 }, 'vbe')) for (const q of c.pts) expect(q.ok, `${k} ${c.label} ${q.vce}`).toBe(true);
-  }
+// 每個 preset 各自一項：合在一起約 4.6 秒，電腦忙碌時會超過 5 秒時限
+test.each(Object.entries(PRESETS))('介面 preset %s 預設開啟 velocity saturation，且 Gummel 與 output 全部收斂', (k, p) => {
+  expect(p.vsat, k).toBe(true);
+  for (const r of gummelSweep(p, 0.4)) expect(r.ok, `${k} V_BE ${r.vbe}`).toBe(true);
+  for (const c of outputSweep(p, { vbe: 0.75, vce: 1.25 }, 'vbe')) for (const q of c.pts) expect(q.ok, `${k} ${c.label} ${q.vce}`).toBe(true);
 });
 test('關閉 velocity saturation 的警告只在高電流出現', () => {
   const f = (vbe: number) => vsatRatio(solvePoint(PRESET_A, { vbe, vce: 1.5 }).metrics.ic, PRESET_A.Nc);

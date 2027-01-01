@@ -187,7 +187,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 ## 驗證結果
 
-2027-01-01 於 Windows 11、Node 24.24.0 執行。`npm test`：19 個檔案、125 項測試全數通過。
+2027-01-01 於 Windows 11、Node 24.24.0 執行。`npm test`：19 個檔案、130 項測試全數通過。
 
 | 檢查 | Preset A | Preset B | Preset C | 門檻 |
 |---|---|---|---|---|
