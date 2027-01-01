@@ -1,5 +1,6 @@
 /** 版次的唯一來源；新版加在最前面，並同步 package.json 的 version（tests/version.test.ts 會檢查） */
 export const RELEASES: { v: string; date: string; notes: string }[] = [
+  { v: '1.12.0', date: '2027-01-01', notes: '每張主圖新增「選擇項目」：可把其他分頁的任意項目疊進同一張圖，例如能帶圖加上載子濃度、電場或 Ge。單位不同的畫在右軸，選擇會保留。' },
   { v: '1.11.0', date: '2027-01-01', notes: 'AC 新增 f_max 對 I_C：分「含寄生假設」與「只含 intrinsic r_b 與 C_μ」兩條，寄生值列在圖下。Ge profile 疊進 Doping 圖，以右軸標示 %。能帶圖疊上 0 V 熱平衡能帶。點圖例可選擇要顯示的項目，選擇會保留。立體圖改放在 AC 的「3D 延遲」分頁。' },
   { v: '1.10.0', date: '2027-01-01', notes: '探索頁主版面改為四張圖：Doping profile、Band diagram、DC、AC，並列顯示。立體圖移出主版面，只保留在教學與提問頁；比較頁改為整頁表格。「τ_EC 分解」圖下方會指出目前最慢的一段與改善方向。' },
   { v: '1.9.0', date: '2027-01-01', notes: '3D 圖改為顯示「電子在哪裡花掉最多時間」：各區依延遲著色，標出時間與占比，並指出最慢的一段與改善方向；粒子預設關閉。比較頁新增延遲對照表。修正高電流時 C-B depletion region 畫得過窄。' },

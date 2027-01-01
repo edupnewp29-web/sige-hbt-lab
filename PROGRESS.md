@@ -45,3 +45,7 @@
 - 立體圖在探索頁是 AC 卡片的「3D 延遲」分頁（`place3d` 搬動同一個 stagebox），與教學、提問頁共用一個 scene。
 - 能帶圖的 0 V 曲線取自 `Device.equilibrium()`（300 K），放在 `PointResult.eq`。
 - 點圖例可隱藏或顯示項目。探索頁的選擇存在 localStorage（`hbtlab.series`）；教學與提問按下一鍵設定時會恢復全部顯示，「重設」清除全部選擇。
+
+## v1.12.0（2027-01-01，只在本機，未推送）
+- 疊圖：`catalog`／`compose`（`src/charts/defs.ts`）把其他圖的系列併入目前的 `Spec`；單位由 `yLabel` 括號內文字與 log/linear 判斷。位置圖彼此可疊，電性圖除 output 外彼此可疊（`ElCtx.axis` 換成目前圖的橫軸）。
+- 選擇存在 localStorage（`hbtlab.picks`），「重設」清除。疊加項目用獨立的五色（`--x1`～`--x5`）。

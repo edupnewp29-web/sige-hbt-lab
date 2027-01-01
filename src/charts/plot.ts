@@ -5,12 +5,14 @@ const shown = new Map<string, boolean>(); try { for (const [k, v] of Object.entr
 const save = () => store.set('series', JSON.stringify(Object.fromEntries([...shown].filter(([k]) => k.startsWith('x:')))));
 /** 恢復預設顯示項目；all = false 時保留探索頁的選擇 */
 export function resetShown(all: boolean) { for (const k of [...shown.keys()]) if (all || !k.startsWith('x:')) shown.delete(k); save(); }
+export const isShown = (id: string, q: Series) => shown.get(`${id}|${q.name}`) ?? !q.off;
+export function setShown(id: string, name: string, v: boolean) { shown.set(`${id}|${name}`, v); save(); }
 /** 依圖例狀態篩選；沒有名稱的系列跟隨前一個有名稱的系列 */
 export function visible(l: Series[], on: (q: Series) => boolean): Series[] { let keep = true; return l.filter((q) => { if (q.name) keep = on(q); return keep; }); }
-export interface Series { name: string; color: string; x: ArrayLike<number>; y: ArrayLike<number>; ref?: boolean; width?: number; label?: string; dots?: boolean; dash?: string; /** 畫在右軸（y2）；fill 為由 0 起的半透明色塊 */ right?: boolean; fill?: boolean; /** 預設隱藏，可由圖例打開 */ off?: boolean }
+export interface Series { name: string; color: string; x: ArrayLike<number>; y: ArrayLike<number>; ref?: boolean; width?: number; label?: string; dots?: boolean; dash?: string; /** 畫在右軸（y2）；fill 為由 0 起的半透明色塊 */ right?: boolean; fill?: boolean; /** 預設隱藏，可由圖例打開 */ off?: boolean; /** 由其他圖疊加進來：點圖例即移除 */ remove?: () => void }
 export interface Spec {
   title: string; xLabel: string; yLabel: string; xlog?: boolean; ylog?: boolean;
-  x?: [number, number]; y?: [number, number]; /** 右軸（線性） */ y2?: { label: string; range: [number, number]; color: string }; series: Series[];
+  x?: [number, number]; y?: [number, number]; /** 右軸；沒有 range 時依資料縮放 */ y2?: { label: string; range?: [number, number]; color: string; log?: boolean; minDecades?: number }; series: Series[];
   regions?: { x0: number; x1: number; label: string; tint?: string }[];
   marks?: { x: number; y?: number; label: string }[]; note?: string; height?: number;
   fx?: (v: number) => string; fy?: (v: number) => string; positional?: boolean; minDecades?: number;
@@ -34,6 +36,8 @@ export class Plot {
   private g = { l: 58, r: 14, t: 10, b: 38, w: 400, h: 230 }; private sx = (v: number) => v; private sy = (v: number) => v; private sy2 = (v: number) => v; private ix = (v: number) => v;
   private ro: ResizeObserver;
   /** fit：桌機時高度填滿所在的卡片 */
+  /** 由圖例切換後通知 */ onLegend: (() => void) | null = null;
+  /** 標題列的附加按鈕 */ tool: HTMLElement | null = null;
   constructor(private onHover?: (x: number | null) => void, private fit = false) {
     this.el.className = 'plot'; this.body.className = 'plot-body'; this.tip.className = 'plot-tip'; this.legend.className = 'plot-legend'; this.foot.className = 'plot-note';
     this.tip.hidden = true;
@@ -60,22 +64,23 @@ export class Plot {
     this.svg?.remove(); this.svg = null; this.body.querySelector('table')?.remove(); this.body.querySelector('.plot-msg')?.remove(); this.tip.hidden = true;
     const full = this.spec;
     if (!full) { this.legend.replaceChildren(); this.foot.textContent = ''; const d = document.createElement('div'); d.className = 'plot-msg'; d.textContent = this.msg; this.body.append(d); return; }
-    const key = (q: Series) => `${this.id}|${q.name}`, on = (q: Series) => shown.get(key(q)) ?? !q.off;
+    const on = (q: Series) => !!q.remove || isShown(this.id, q);
     const s: Spec = { ...full, series: visible(full.series, on) }; this.vis = s.series;
     this.head.replaceChildren(document.createElement('span'));
     this.head.firstElementChild!.append(rich(s.title));
-    const tb = document.createElement('button'); tb.className = 'mini'; tb.textContent = this.table ? '圖形' : '表格'; tb.onclick = () => { this.table = !this.table; this.draw(); }; this.head.append(tb);
+    const tb = document.createElement('button'); tb.className = 'mini'; tb.textContent = this.table ? '圖形' : '表格'; tb.onclick = () => { this.table = !this.table; this.draw(); }; if (this.tool) this.head.append(this.tool); this.head.append(tb);
     const seen = new Set<string>(), many = new Set(full.series.map((q) => q.name).filter(Boolean)).size > 1;
     this.legend.replaceChildren(...full.series.filter((q) => q.name && !seen.has(q.name) && seen.add(q.name)).map((q) => {
-      const d = document.createElement(many ? 'button' : 'span'); if (many) { const v = on(q); d.setAttribute('aria-pressed', String(v)); d.title = v ? '點一下隱藏' : '點一下顯示'; d.onclick = () => { shown.set(key(q), !v); save(); this.draw(); }; } d.innerHTML = `<svg width="22" height="8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" stroke="${q.color}" stroke-width="2.5" ${q.dash || q.ref ? `stroke-dasharray="${q.dash ?? '5 3'}"` : ''}/></svg>`; const t = document.createElement('b'); t.append(rich(q.name)); d.append(t); return d;
+      const d = document.createElement(many ? 'button' : 'span'); if (many) { const v = on(q); d.setAttribute('aria-pressed', String(v)); d.title = q.remove ? '點一下移除' : v ? '點一下隱藏' : '點一下顯示'; d.onclick = () => { if (q.remove) return q.remove(); setShown(this.id, q.name, !v); this.draw(); this.onLegend?.(); }; } d.innerHTML = `<svg width="22" height="8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" stroke="${q.color}" stroke-width="2.5" ${q.dash || q.ref ? `stroke-dasharray="${q.dash ?? '5 3'}"` : ''}/></svg>`; const t = document.createElement('b'); t.append(rich(q.name)); d.append(t); return d;
     }));
     this.foot.replaceChildren(rich(s.note ?? ''));
     if (full.series.length && !s.series.length) { const d = document.createElement('div'); d.className = 'plot-msg'; d.textContent = '所有項目都已隱藏。點上方圖例可再顯示。'; this.body.append(d); return; }
     if (this.table) return this.drawTable(s);
-    const W = Math.max(240, this.body.clientWidth || 400), H = this.height(s), g = (this.g = { ...this.g, r: s.y2 ? 52 : 14, w: W, h: H });
+    const W = Math.max(240, this.body.clientWidth || 400), H = this.height(s), g = (this.g = { ...this.g, r: s.y2 ? 56 : 14, w: W, h: H });
     const all: number[] = [], xs: number[] = [];
     for (const q of s.series) for (let i = 0; i < q.x.length && !q.right; i++) { const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || (s.x && (x < s.x[0] || x > s.x[1])) || (s.xlog && x <= 0)) continue; xs.push(x); if (!s.ylog || y > 0) all.push(y); }
-    if (!all.length && s.y && s.series.some((q) => q.right)) all.push(...s.y);
+    // 只剩右軸的項目時不畫左軸刻度
+    const noL = s.series.length > 0 && s.series.every((q) => q.right); if (noL) { all.push(1, 10); for (const q of s.series) for (let i = 0; i < q.x.length; i++) if (isFinite(q.x[i]) && isFinite(q.y[i])) xs.push(q.x[i]); }
     if (!all.length) { this.spec = null; this.msg = '沒有可顯示的資料'; const t = s.title; this.draw(); this.head.replaceChildren(rich(t)); return; }
     let [x0, x1] = s.x ?? [xs.reduce((a, b) => Math.min(a, b)), xs.reduce((a, b) => Math.max(a, b))];
     let y0 = all.reduce((a, b) => Math.min(a, b)), y1 = all.reduce((a, b) => Math.max(a, b));
@@ -85,7 +90,18 @@ export class Plot {
     if (x0 === x1) x1 = x0 + 1;
     const pw = W - g.l - g.r, ph = H - g.t - g.b, lx = (v: number) => (s.xlog ? Math.log10(v) : v), ly = (v: number) => (s.ylog ? Math.log10(v) : v);
     this.sx = (v) => g.l + ((lx(v) - lx(x0)) / (lx(x1) - lx(x0))) * pw; this.sy = (v) => g.t + (1 - (ly(v) - ly(y0)) / (ly(y1) - ly(y0))) * ph;
-    if (s.y2) { const [a, b] = s.y2.range; this.sy2 = (v) => g.t + (1 - (v - a) / (b - a)) * ph; }
+    let r2: [number, number] = s.y2?.range ?? [0, 1];
+    if (s.y2) {
+      const L2 = s.y2.log;
+      if (!s.y2.range) {
+        let a = Infinity, b = -Infinity; for (const q of s.series) if (q.right) for (let i = 0; i < q.x.length; i++) { const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || x < x0 || x > x1 || (L2 && y <= 0)) continue; a = Math.min(a, y); b = Math.max(b, y); }
+        if (!(b >= a)) [a, b] = L2 ? [1, 10] : [0, 1];
+        else if (L2) { b = 10 ** Math.ceil(Math.log10(b) - 0.02); a = 10 ** Math.floor(Math.log10(a) + 0.02); if (s.y2.minDecades) a = Math.max(a, b / 10 ** s.y2.minDecades); if (a >= b) a = b / 10; }
+        else { const p = (b - a) * 0.07 || Math.abs(b) * 0.1 || 1; b += p; a = a >= 0 && a < 0.4 * b ? 0 : a - p; }
+        r2 = [a, b];
+      }
+      const f = (v: number) => (L2 ? Math.log10(v) : v), [a, b] = r2; this.sy2 = (v) => g.t + (1 - (f(v) - f(a)) / (f(b) - f(a))) * ph;
+    }
     this.ix = (p) => { const t = lx(x0) + ((p - g.l) / pw) * (lx(x1) - lx(x0)); return s.xlog ? 10 ** t : t; };
     const mk = (n: string, a: Record<string, string | number>, p?: Element, txt?: string) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, String(a[k])); if (txt != null) { if (txt.includes('_')) richSvg(e, txt); else e.textContent = txt; } p?.append(e); return e; };
     const svg = (this.svg = mk('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${s.title}；橫軸 ${s.xLabel}，縱軸 ${s.yLabel}` }) as SVGSVGElement);
@@ -98,24 +114,24 @@ export class Plot {
     }
     const logT = (a: number, b: number, max: number) => { const r: number[] = [], e0 = Math.ceil(Math.log10(a) - 1e-9), e1 = Math.floor(Math.log10(b) + 1e-9), st = Math.max(1, Math.ceil((e1 - e0) / max)); for (let e = e0; e <= e1; e += st) r.push(10 ** e); return r; };
     const lab = (v: number, log?: boolean) => { if (log) return `10${sup(Math.round(Math.log10(v)))}`; return Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < 1e-3) ? v.toExponential(1).replace('e+', 'e') : String(+v.toPrecision(4)); };
-    for (const v of s.ylog ? logT(y0, y1, 7) : ticks(y0, y1, 5)) { const y = this.sy(v); mk('line', { x1: g.l, x2: g.l + pw, y1: y, y2: y, class: 'grid' }, svg); mk('text', { x: g.l - 6, y: y + 4, class: 'tick', 'text-anchor': 'end' }, svg, lab(v, s.ylog)); }
+    if (!noL) for (const v of s.ylog ? logT(y0, y1, 7) : ticks(y0, y1, 5)) { const y = this.sy(v); mk('line', { x1: g.l, x2: g.l + pw, y1: y, y2: y, class: 'grid' }, svg); mk('text', { x: g.l - 6, y: y + 4, class: 'tick', 'text-anchor': 'end' }, svg, lab(v, s.ylog)); }
     for (const v of s.xlog ? logT(x0, x1, Math.floor(pw / 45)) : ticks(x0, x1, Math.max(3, Math.floor(pw / 70)))) { const x = this.sx(v); mk('line', { x1: x, x2: x, y1: g.t + ph, y2: g.t + ph + 4, class: 'axis' }, svg); mk('text', { x, y: g.t + ph + 16, class: 'tick', 'text-anchor': 'middle' }, svg, lab(v, s.xlog)); }
     mk('line', { x1: g.l, x2: g.l + pw, y1: g.t + ph, y2: g.t + ph, class: 'axis' }, svg);
     mk('text', { x: g.l + pw / 2, y: H - 4, class: 'ax-t', 'text-anchor': 'middle' }, svg, s.xLabel);
-    mk('text', { x: 12, y: g.t + ph / 2, class: 'ax-t', 'text-anchor': 'middle', transform: `rotate(-90 12 ${g.t + ph / 2})` }, svg, s.yLabel);
+    if (!noL) mk('text', { x: 12, y: g.t + ph / 2, class: 'ax-t', 'text-anchor': 'middle', transform: `rotate(-90 12 ${g.t + ph / 2})` }, svg, s.yLabel);
     if (s.y2) { // 右軸刻度與文字旁的色條都用該系列的顏色，避免與左軸混淆
       const X = g.l + pw; mk('line', { x1: X, x2: X, y1: g.t, y2: g.t + ph, stroke: s.y2.color, 'stroke-width': 1.5 }, svg);
-      for (const v of ticks(...s.y2.range, 4)) { const y = this.sy2(v); mk('line', { x1: X, x2: X + 4, y1: y, y2: y, stroke: s.y2.color, 'stroke-width': 1.5 }, svg); mk('text', { x: X + 7, y: y + 4, class: 'tick' }, svg, String(+v.toPrecision(4))); }
+      for (const v of s.y2.log ? logT(r2[0], r2[1], 7) : ticks(r2[0], r2[1], 4)) { const y = this.sy2(v); mk('line', { x1: X, x2: X + 4, y1: y, y2: y, stroke: s.y2.color, 'stroke-width': 1.5 }, svg); mk('text', { x: X + 7, y: y + 4, class: 'tick' }, svg, lab(v, s.y2.log)); }
       mk('text', { x: W - 13, y: g.t + ph / 2, class: 'ax-t', 'text-anchor': 'middle', transform: `rotate(90 ${W - 13} ${g.t + ph / 2})` }, svg, s.y2.label);
     }
     const pl = mk('g', { 'clip-path': `url(#${id})` }, svg), used: number[] = [];
     for (const q of s.series) {
       const sy = q.right ? this.sy2 : this.sy; let d = '', pen = false, last: [number, number] | null = null;
       for (let i = 0; i < q.x.length; i++) {
-        const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || (s.ylog && !q.right && y <= 0) || (s.xlog && x <= 0)) { pen = false; continue; }
+        const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || ((q.right ? s.y2?.log : s.ylog) && y <= 0) || (s.xlog && x <= 0)) { pen = false; continue; }
         const X = this.sx(x), Y = Math.max(-1e4, Math.min(1e4, sy(y))); d += `${pen ? 'L' : 'M'}${X.toFixed(1)} ${Y.toFixed(1)}`; pen = true; if (x <= x1 + 1e-9) last = [X, Y];
       }
-      if (q.fill && d) mk('path', { d: `${d}L${this.sx(q.x[q.x.length - 1]).toFixed(1)} ${sy(0).toFixed(1)}L${this.sx(q.x[0]).toFixed(1)} ${sy(0).toFixed(1)}Z`, fill: q.color, opacity: 0.22 }, pl);
+      if (q.fill && d && !(q.right && s.y2?.log)) mk('path', { d: `${d}L${this.sx(q.x[q.x.length - 1]).toFixed(1)} ${sy(0).toFixed(1)}L${this.sx(q.x[0]).toFixed(1)} ${sy(0).toFixed(1)}Z`, fill: q.color, opacity: 0.22 }, pl);
       mk('path', { d, fill: 'none', stroke: q.color, 'stroke-width': q.width ?? 2, 'stroke-linejoin': 'round', 'stroke-dasharray': q.dash ?? (q.ref ? '5 3' : 'none'), opacity: q.ref ? 0.85 : 1 }, pl);
       if (q.label && last) { let Y = Math.min(g.t + ph - 4, Math.max(g.t + 22, last[1] - 5)); for (let k = 0; k < 6 && used.some((u) => Math.abs(u - Y) < 12); k++) Y -= 12; used.push(Y); mk('text', { x: Math.min(last[0], g.l + pw) - 4, y: Y, class: 'dl', 'text-anchor': 'end' }, svg, q.label); }
     }

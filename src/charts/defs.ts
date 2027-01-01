@@ -7,7 +7,7 @@ import type { Series, Spec } from './plot';
 
 export const COL = { e: 'var(--s1)', h: 'var(--s2)', c: 'var(--s3)', d: 'var(--s4)', m: 'var(--s5)', z: 'var(--ink2)' };
 export interface PosCtx { dev: PointResult; ref: PointResult | null; refName: string; zoom: 'base' | 'all'; /** 能帶圖疊上 0 V 熱平衡 */ zero?: boolean }
-export interface ElCtx { g: { dev: SweepRow[]; ref: SweepRow[] }; o: { dev: OutCurve[]; ref: OutCurve[] } | null; p: DeviceParams; showRef: boolean; refName: string; vbe: number; vce: number; vcb: number; ic: number; outMode: 'vbe' | 'ib'; norm: boolean }
+export interface ElCtx { g: { dev: SweepRow[]; ref: SweepRow[] }; o: { dev: OutCurve[]; ref: OutCurve[] } | null; p: DeviceParams; showRef: boolean; refName: string; vbe: number; vce: number; vcb: number; ic: number; outMode: 'vbe' | 'ib'; norm: boolean; /** 疊圖時指定橫軸 */ axis?: 'vbe' | 'ic' }
 export const POS_CHARTS = [
   ['band', 'Band diagram'], ['np', 'n／p'], ['ge', 'Ge profile'], ['dop', 'Doping＋Ge'], ['field', 'E-field'], ['recomb', 'Recombination'], ['charge', 'Δn／Δp（電容）'],
 ] as const;
@@ -51,7 +51,8 @@ export function posSpec(k: PosKey, c: PosCtx): Spec {
 export function elSpec(k: ElKey, c: ElCtx): Spec {
   const D = c.g.dev, R = c.showRef ? c.g.ref : [];
   const vb = (r: SweepRow[]) => r.map((v) => v.vbe), ic = (r: SweepRow[]) => r.map((v) => v.ic * 1e3);
-  const mk = (name: string, color: string, f: (r: SweepRow) => number, X = vb): Series[] => [{ name, color, x: X(D), y: D.map(f) }, ...(R.length ? [{ name: `${name}（${c.refName}）`, color, x: X(R), y: R.map(f), ref: true, width: 1.5 }] : [])];
+  const mk = (name: string, color: string, f: (r: SweepRow) => number, X0 = vb): Series[] => { const X = c.axis ? (c.axis === 'vbe' ? vb : ic) : X0; return [{ name, color, x: X(D), y: D.map(f) }, ...(R.length ? [{ name: `${name}（${c.refName}）`, color, x: X(R), y: R.map(f), ref: true, width: 1.5 }] : [])]; };
+  const tx = c.axis === 'vbe' ? vb : ic;
   const cb = `V_CB 固定 ${c.vcb.toFixed(2)} V`, icx = { xLabel: 'I_C（mA，1 µm²）', xlog: true, x: [1e-5, 20] as [number, number], marks: [{ x: c.ic * 1e3, label: '目前偏壓' }] };
   switch (k) {
     case 'gummel': return { title: `Gummel plot（${cb}）`, xLabel: 'V_BE（V）', yLabel: '電流（A，1 µm²）', ylog: true, series: [...mk('I_C', COL.e, (r) => r.ic), ...mk('I_B', COL.h, (r) => r.ib)], marks: [{ x: c.vbe, label: '目前偏壓' }], height: 260 };
@@ -61,7 +62,7 @@ export function elSpec(k: ElKey, c: ElCtx): Spec {
       note: `寄生為教學假設，非量測值：W_E ${GEO.we} µm、L_E ${GEO.le} µm × ${GEO.n}、外部 r_b ${GEO.rbx} Ω·µm、r_e ${GEO.re}、r_c ${GEO.rc} Ω·µm²、外部 C_BE 與 C_BC 各 ${GEO.cbex} fF/µm。` };
     case 'cap': return { ...icx, x: [1e-3, 20], title: `輸入電容 ΔQ/ΔV_BE（${cb}）`, yLabel: '電容（fF，1 µm²）', ylog: true, series: [...mk('Diffusion', COL.e, (r) => r.cdiff * 1e15, ic), ...mk('Depletion', COL.h, (r) => r.cdep * 1e15, ic)], height: 240, note: '依 Cressler 12.3.3 的 regional analysis，用 Δn 與 Δp 是否重疊來分開。' };
     case 'tau': { const n = ['τ_E', 'τ_EB', 'τ_B', 'τ_BC', 'τ_C'], cs = [COL.c, COL.h, COL.e, COL.m, COL.d];
-      return { ...icx, x: [1e-2, 20], title: 'τ_EC 各區貢獻', yLabel: '時間（ps）', ylog: true, minDecades: 5, series: n.flatMap((s, i) => [{ name: s, color: cs[i], x: ic(D), y: D.map((r) => (r.tau[i] ?? NaN) * 1e12) }, ...(R.length ? [{ name: '', color: cs[i], x: ic(R), y: R.map((r) => (r.tau[i] ?? NaN) * 1e12), ref: true, width: 1.2 }] : [])]), height: 260, note: `τ_EB、τ_BC 是 depletion region 充電時間。${R.length ? `虛線為${c.refName}。` : ''}` }; }
+      return { ...icx, x: [1e-2, 20], title: 'τ_EC 各區貢獻', yLabel: '時間（ps）', ylog: true, minDecades: 5, series: n.flatMap((s, i) => [{ name: s, color: cs[i], x: tx(D), y: D.map((r) => (r.tau[i] ?? NaN) * 1e12) }, ...(R.length ? [{ name: '', color: cs[i], x: tx(R), y: R.map((r) => (r.tau[i] ?? NaN) * 1e12), ref: true, width: 1.2 }] : [])]), height: 260, note: `τ_EB、τ_BC 是 depletion region 充電時間。${R.length ? `虛線為${c.refName}。` : ''}` }; }
     case 'ibp': return { title: `I_B 去了哪裡（${cb}）`, xLabel: 'V_BE（V）', yLabel: '電流（A，1 µm²）', ylog: true, minDecades: 9, series: [...mk('注入 emitter', COL.h, (r) => r.ibp[0]), ...mk('base 內復合', COL.e, (r) => r.ibp[1]), ...mk('collector 內復合', COL.c, (r) => r.ibp[2])], marks: [{ x: c.vbe, label: '目前偏壓' }], height: 250 };
     case 'tj': return { title: `接面溫度 T_j（${cb}）`, xLabel: 'V_BE（V）', yLabel: 'T_j（K）', series: mk('T_j', COL.h, (r) => r.tj), marks: [{ x: c.vbe, label: '目前偏壓' }], height: 250, y: [...D, ...R].every((r) => !(r.tj > 301)) ? [295, 310] : undefined, note: c.p.selfHeat ? `T_j = 300 K + R_th·P，R_th = ${c.p.rth.toPrecision(3)} K/W，整個元件均溫。曲線中斷處為熱失控。` : '自發熱目前關閉，元件固定 300 K。請在左側「自發熱」開啟。' };
     case 'output': {
@@ -70,6 +71,35 @@ export function elSpec(k: ElKey, c: ElCtx): Spec {
       return { title: c.outMode === 'vbe' ? 'Output curve（固定 V_BE）' : 'Output curve（固定 I_B）', xLabel: 'V_CE（V）', yLabel: c.norm ? 'I_C／I_C(V_CE = 1 V)' : 'I_C（mA，1 µm²）', series: [...conv(c.o?.dev ?? [], false), ...conv(c.showRef ? c.o?.ref ?? [] : [], true)], marks: [{ x: c.vce, label: '目前 V_CE' }], height: 260, y: c.norm && !c.p.selfHeat ? [0, 1.4] : undefined, note: c.p.selfHeat ? (c.outMode === 'vbe' ? '含自發熱：V_CE 越大功率越高，溫度上升使 I_C 繼續增加；曲線中斷處為熱失控。' : '含自發熱：I_B 目標取 300 K 的解，因此開與關的 I_B 相同。β 隨溫度下降時，I_C 會隨 V_CE 下降。') : undefined };
     }
   }
+}
+/** 可疊加的項目：沒有名稱的系列（例如 τ 的對照虛線）跟著前一個有名稱的系列 */
+export interface Item { id: string; chart: string; group: string; name: string; unit: string; log: boolean; label: string; minDecades?: number; list: Series[] }
+export interface Pick { id: string; slot: number }
+export const MAX_PICK = 5;
+const unitOf = (s: Spec) => `${s.yLabel.match(/（([^（）]+)）/)?.[1] ?? s.yLabel}|${s.ylog ? 'log' : 'lin'}`;
+const PREFIX: Record<string, string> = { fmax: 'f_max ', cap: '電容 ', ibp: 'I_B ' };
+export function catalog(charts: { key: string; title: string; spec: Spec }[]): Item[] {
+  return charts.flatMap(({ key, title, spec }) => { const out: Item[] = [];
+    for (const q of spec.series) { if (q.right) continue; if (q.name) out.push({ id: `${key}|${q.name}`, chart: key, group: title, name: `${PREFIX[key] ?? ''}${q.name}`, unit: unitOf(spec), log: !!spec.ylog, label: spec.yLabel, minDecades: spec.minDecades, list: [q] }); else out.at(-1)?.list.push(q); }
+    return out; });
+}
+/** 右軸目前的單位：圖本身已有右軸時固定，否則取第一個單位與左軸不同的疊加項目 */
+export function rightUnit(base: Spec, picks: Pick[], items: Item[]): string | null {
+  if (base.y2) return '%|lin'; const L = unitOf(base);
+  for (const p of picks) { const it = items.find((q) => q.id === p.id); if (it && it.unit !== L) return it.unit; } return null;
+}
+/** 可否加入：單位同左軸、同右軸，或右軸仍空著 */
+export const canPick = (base: Spec, picks: Pick[], items: Item[], it: Item) => { const r = rightUnit(base, picks, items); return it.unit === unitOf(base) || r === null || it.unit === r; };
+/** 把選取的項目疊進 base；單位相同用左軸，不同用右軸（最多兩種單位） */
+export function compose(base: Spec, picks: Pick[], items: Item[], remove: (id: string) => void): Spec {
+  const L = unitOf(base), R = rightUnit(base, picks, items), add: Series[] = []; let y2 = base.y2, y = base.y, dec = base.minDecades;
+  for (const p of picks) {
+    const it = items.find((q) => q.id === p.id); if (!it || (it.unit !== L && it.unit !== R)) continue; const right = it.unit !== L;
+    if (right && !y2) y2 = { label: it.label, color: 'var(--ink2)', log: it.log, minDecades: it.minDecades };
+    if (!right) { y = undefined; if (it.minDecades) dec = Math.max(dec ?? 0, it.minDecades); }
+    add.push(...it.list.map((q, i) => ({ ...q, name: q.name ? `${it.name}${right ? '（右軸）' : ''}` : '', color: `var(--x${p.slot + 1})`, width: q.ref ? 1.8 : 2.6, label: undefined, off: false, fill: false, right, remove: i === 0 ? () => remove(it.id) : undefined })));
+  }
+  return add.length ? { ...base, y, y2, minDecades: dec, series: [...base.series, ...add] } : base;
 }
 export function toCsv(point: PointResult | null, g: ElCtx['g'] | null, o: ElCtx['o'], tag: string): string {
   const L: string[] = [`# SiGe HBT & BJT Interactive Lab v${VERSION} (${VERSION_DATE}), 1D teaching model`, `# device: ${tag}`];
