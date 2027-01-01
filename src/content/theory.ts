@@ -16,7 +16,7 @@ export const THEORY: Theory = {
     { t: '電路分頁', p: ['元件換成 hybrid-π 小訊號模型（Small-Signal Model），接上外部元件後解節點方程式。雜訊（Noise）只含基極、射極電阻的熱雜訊與兩個電流的散粒雜訊（Shot Noise）。IHP SG13G2 來源則使用官方 VBIC 模型的 ngspice 結果。'], eq: [R`\mathbf{Y}(\omega)\,\mathbf{v}=\mathbf{i},\qquad g_{m}=\frac{\partial I_{C}}{\partial V_{BE}}`, R`\overline{i_{b}^{2}}=2qI_{B}\Delta f,\qquad \overline{i_{c}^{2}}=2qI_{C}\Delta f,\qquad \overline{v_{r}^{2}}=4kTr\Delta f`], ref: ['cressNoise', 'pdk'] },
   ],
   num: NUMERICS,
-  limits: ['只有 1D：沒有電流擁擠（Current Crowding）、外部電阻與寄生電容（電路分頁才加入，且為輸入值）。', '漂移擴散假設載子與晶格同溫，因此沒有速度過衝（Velocity Overshoot）；很薄的集極會低估 $f_{T}$。', '沒有雪崩崩潰（Avalanche Breakdown）與穿隧（Tunneling）；高 $V_{CE}$ 的結果不代表實際可操作。', '摻雜高於約 1e19 cm⁻³ 時，Boltzmann 統計只是近似。', 'SRH 壽命與能隙窄化在兩個能帶的分配是教學假設，會直接影響 $\\beta$ 的絕對值。'],
+  limits: ['只有 1D：沒有電流擁擠（Current Crowding）、外部電阻與寄生電容（f_max 與電路分頁才加入，且為假設或輸入值）。', '漂移擴散假設載子與晶格同溫，因此沒有速度過衝（Velocity Overshoot）；很薄的集極會低估 $f_{T}$。', '沒有雪崩崩潰（Avalanche Breakdown）與穿隧（Tunneling）；高 $V_{CE}$ 的結果不代表實際可操作。', '摻雜高於約 1e19 cm⁻³ 時，Boltzmann 統計只是近似。', 'SRH 壽命與能隙窄化在兩個能帶的分配是教學假設，會直接影響 $\\beta$ 的絕對值。'],
   verify: ['平衡時電流、費米能階（Fermi Level）與 np 乘積都回到理論值；故意換成同質接面公式會出現假電流，證明檢查有效。', '總電流守恆：$I_{C}$、$I_{B}$、$I_{E}$ 各自獨立計算後相加為零。', 'Newton 與 Gummel 兩種解法結果一致；網格加密一倍，$I_{C}$ 變化小於 1%。', '數值解與上面的解析倍率比較。實際數字請看「驗證」分頁。'],
   srcs: [
     { id: 'cress12', text: 'Cressler & Niu, Silicon-Germanium Heterojunction Bipolar Transistors (2003)，12.1 節，書頁 513–515，式 (12.25)–(12.36)', use: '異質接面的 Poisson 與漂移擴散方程式', check: 'ok' },

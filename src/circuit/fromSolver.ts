@@ -3,7 +3,7 @@ import { AREA, q } from '../physics/constants';
 import type { Bias, DeviceParams } from '../physics/params';
 import { baseSheet, smallSignal } from '../solver/extract';
 import { Device, type State } from '../solver/device';
-import type { Hbt } from './hbt';
+import { fmax, fT, type Hbt } from './hbt';
 export interface Intrinsic {
   ok: boolean; status: string; bias: Bias; ic: number; ib: number; beta: number; betaAc: number; gm: number; gpi: number; go: number; va: number;
   cpi: number; cmu: number; cje: number; tauF: number; rbs: number; gmIdeal: number; fTvcb: number; tau: { E: number; EB: number; B: number; BC: number; C: number };
@@ -44,4 +44,10 @@ export const rbIntrinsic = (rbs: number, g: Geometry) => (rbs * g.we) / (12 * g.
 export function toHbt(i: Intrinsic, g: Geometry): Hbt {
   const L = g.le * g.n, A = g.we * L;
   return { ic: i.ic * A, ib: i.ib * A, gm: i.gm * A, gpi: i.gpi * A, go: i.go * A, cpi: i.cpi * A, cje: i.cje * A, tauF: i.tauF, cmu: i.cmu * A, rbi: rbIntrinsic(i.rbs, g), rbx: g.rbx / L, re: g.re / A, rc: g.rc / A, T: 300, cbex: g.cbex * 1e-15 * L, ccbx: g.ccbx * 1e-15 * L, ccs: 0 };
+}
+/** AC 主圖用的高頻指標（Hz）：fmax、ft 含 GEO 的寄生假設；fmaxI 只留 intrinsic r_b 與 C_μ（上限）。斜率偏離 −20 dB/decade 時為 NaN */
+export interface HF { /** 只在單點計算 */ ft?: number; fmax: number; fmaxI: number }
+export function highFreq(d: Device, s: State, withFt = false, g: Geometry = GEO): HF {
+  const i = intrinsic(d, s), v = (e: { f: number; ok: boolean }) => (e.ok ? e.f : NaN); if (!i.ok) return { fmax: NaN, fmaxI: NaN };
+  const h = toHbt(i, g); return { ft: withFt ? v(fT(h)) : undefined, fmax: v(fmax(h)), fmaxI: v(fmax({ ...h, rbx: 0, re: 0, rc: 0, cbex: 0, ccbx: 0 })) };
 }

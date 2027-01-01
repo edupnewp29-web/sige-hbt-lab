@@ -38,3 +38,10 @@
 ## v1.10.0（2027-01-01，只在本機，未推送）
 - 探索頁改為四張主圖（`POS_GROUPS`、`EL_GROUPS` 定義每種圖屬於哪張卡片）。桌機時圖高填滿卡片（`Plot` 的 `fit`），手機為單欄。
 - 立體圖只在教學與提問頁顯示；其他頁面仍用原本的「圖表」面板。
+
+## v1.11.0（2027-01-01，只在本機，未推送）
+- f_max：`highFreq`（`src/circuit/fromSolver.ts`），與電路分頁同一套 hybrid-π 與 Mason's U 外插；固定用 `GEO`，不跟電路分頁的輸入連動。只有 worker 以 `ac = true` 計算，驗證與測試的 sweep 不受影響。
+- `Plot` 支援右軸（`Spec.y2`、`Series.right`），目前只有 Doping 圖使用。
+- 立體圖在探索頁是 AC 卡片的「3D 延遲」分頁（`place3d` 搬動同一個 stagebox），與教學、提問頁共用一個 scene。
+- 能帶圖的 0 V 曲線取自 `Device.equilibrium()`（300 K），放在 `PointResult.eq`。
+- 點圖例可隱藏或顯示項目。探索頁的選擇存在 localStorage（`hbtlab.series`）；教學與提問按下一鍵設定時會恢復全部顯示，「重設」清除全部選擇。

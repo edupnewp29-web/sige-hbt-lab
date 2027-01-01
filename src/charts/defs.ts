@@ -1,17 +1,18 @@
 import { VERSION, VERSION_DATE } from '../content/version';
+import { GEO } from '../circuit/fromSolver';
 import { junctions } from '../physics/material';
 import type { DeviceParams } from '../physics/params';
 import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
 import type { Series, Spec } from './plot';
 
-export const COL = { e: 'var(--s1)', h: 'var(--s2)', c: 'var(--s3)', d: 'var(--s4)', m: 'var(--s5)' };
-export interface PosCtx { dev: PointResult; ref: PointResult | null; refName: string; zoom: 'base' | 'all' }
+export const COL = { e: 'var(--s1)', h: 'var(--s2)', c: 'var(--s3)', d: 'var(--s4)', m: 'var(--s5)', z: 'var(--ink2)' };
+export interface PosCtx { dev: PointResult; ref: PointResult | null; refName: string; zoom: 'base' | 'all'; /** 能帶圖疊上 0 V 熱平衡 */ zero?: boolean }
 export interface ElCtx { g: { dev: SweepRow[]; ref: SweepRow[] }; o: { dev: OutCurve[]; ref: OutCurve[] } | null; p: DeviceParams; showRef: boolean; refName: string; vbe: number; vce: number; vcb: number; ic: number; outMode: 'vbe' | 'ib'; norm: boolean }
 export const POS_CHARTS = [
-  ['band', 'Band diagram'], ['np', 'n／p'], ['ge', 'Ge profile'], ['dop', 'Doping'], ['field', 'E-field'], ['recomb', 'Recombination'], ['charge', 'Δn／Δp（電容）'],
+  ['band', 'Band diagram'], ['np', 'n／p'], ['ge', 'Ge profile'], ['dop', 'Doping＋Ge'], ['field', 'E-field'], ['recomb', 'Recombination'], ['charge', 'Δn／Δp（電容）'],
 ] as const;
 export const EL_CHARTS = [
-  ['gummel', 'Gummel'], ['output', 'Output'], ['beta', 'β'], ['ft', 'f_T'], ['cap', '電容'], ['tau', 'τ_EC 分解'], ['ibp', 'I_B 組成'], ['tj', 'T_j'],
+  ['gummel', 'Gummel'], ['output', 'Output'], ['beta', 'β'], ['ft', 'f_T'], ['fmax', 'f_max'], ['cap', '電容'], ['tau', 'τ_EC 分解'], ['ibp', 'I_B 組成'], ['tj', 'T_j'],
 ] as const;
 export type PosKey = (typeof POS_CHARTS)[number][0]; export type ElKey = (typeof EL_CHARTS)[number][0];
 
@@ -27,13 +28,20 @@ export function posSpec(k: PosKey, c: PosCtx): Spec {
   const base = { xLabel: '位置 x（nm）', x: xRange(p, c.zoom), regions: regions(p), positional: true, fx: (v: number) => `${v.toFixed(1)} nm` };
   const scale = (f: (q: typeof a) => Float64Array, s: number) => (q: typeof a) => f(q).map((v) => v * s);
   switch (k) {
-    case 'band': return { ...base, title: 'Band diagram', yLabel: '能量（eV）', series: [...mk('Ec', COL.e, (q) => q.Ec), ...mk('Ev', COL.h, (q) => q.Ev), ...mk('Efn', COL.c, (q) => q.Efn, undefined, '2 3'), ...mk('Efp', COL.m, (q) => q.Efp, undefined, '2 3')], height: 270 };
+    case 'band': { const e = c.zero ? c.dev.eq : undefined, z = e && { color: COL.z, x: e.x, width: 1.3 };
+      // 疊 0 V 時線較多，對照元件的 quasi-Fermi level 預設隱藏（圖例可打開）
+      const own = (s: Series[]) => (z ? s.map((v) => ({ ...v, off: v.ref })) : s);
+      return { ...base, title: 'Band diagram', yLabel: '能量（eV）', note: z ? '灰線為目前元件在 0 V（V_BE = V_CE = 0、300 K）的熱平衡能帶，E_F 為 0 eV。' : undefined, series: [...(z && e ? [{ ...z, name: 'Ec（0 V）', y: e.Ec }, { ...z, name: 'Ev（0 V）', y: e.Ev }, { ...z, name: 'E_F（0 V）', y: e.x.map(() => 0), dash: '7 3 1.5 3' }] : []), ...mk('Ec', COL.e, (q) => q.Ec), ...mk('Ev', COL.h, (q) => q.Ev), ...own(mk('Efn', COL.c, (q) => q.Efn, undefined, '2 3')), ...own(mk('Efp', COL.m, (q) => q.Efp, undefined, '2 3'))], height: 270 }; }
     case 'np': return { ...base, title: 'Electron／hole 濃度', yLabel: '濃度（cm⁻³）', ylog: true, minDecades: 14, series: [...mk('n', COL.e, (q) => q.n), ...mk('p', COL.h, (q) => q.p)], height: 250 };
     case 'ge': return { ...base, title: 'Ge profile', yLabel: 'Ge（%）', series: mk('Ge', COL.m, scale((q) => q.ge, 100)), height: 200 };
-    case 'dop': { const v = [...a.dop, ...(r?.dop ?? [])].map(Math.abs).filter((q) => q > 0), lo = v.reduce((m, q) => Math.min(m, q), Infinity), hi = v.reduce((m, q) => Math.max(m, q), 0);
-      return { ...base, y: [10 ** Math.floor(Math.log10(lo) - 0.15), 10 ** Math.ceil(Math.log10(hi) + 0.05)], title: 'Doping profile（|Nd − Na|）', yLabel: '濃度（cm⁻³）', ylog: true, series: [
+    case 'dop': { const v = [...a.dop, ...(r?.dop ?? [])].map(Math.abs).filter((q) => q > 0), lo = v.reduce((m, q) => Math.min(m, q), Infinity), hi = v.reduce((m, q) => Math.max(m, q), 0), pc = (q: typeof a) => q.ge.map((u) => u * 100);
+      const struct = (q: DeviceParams) => JSON.stringify(Object.entries(q).filter(([k]) => !/^(ge|selfHeat|rth|vsat)/.test(k)).sort()), same = !!c.ref && struct(c.ref.params) === struct(p), rd = r && !same ? r : null, hasGe = (q: typeof a) => q.ge.some((u) => u > 0);
+      return { ...base, y: [10 ** Math.floor(Math.log10(lo) - 0.15), 10 ** Math.ceil(Math.log10(hi) + 0.05)], y2: { label: 'Ge（%）', range: [0, 40], color: COL.m }, title: 'Doping 與 Ge profile', yLabel: '|Nd − Na|（cm⁻³）', ylog: true, series: [
+      { name: 'Ge（%，右軸）', color: COL.m, x: a.x, y: pc(a), right: true, fill: true },
+      ...(r && hasGe(r) ? [{ name: `Ge（${c.refName}）`, color: COL.m, x: r.x, y: pc(r), right: true, ref: true, width: 1.5 }] : []),
       { name: 'n-type（Nd）', color: COL.e, x: a.x, y: a.dop.map((v) => (v > 0 ? v : NaN)) }, { name: 'p-type（Na）', color: COL.h, x: a.x, y: a.dop.map((v) => (v < 0 ? -v : NaN)) },
-      ...(r ? [{ name: `Nd（${c.refName}）`, color: COL.e, x: r.x, y: r.dop.map((v) => (v > 0 ? v : NaN)), ref: true, width: 1.5 }, { name: `Na（${c.refName}）`, color: COL.h, x: r.x, y: r.dop.map((v) => (v < 0 ? -v : NaN)), ref: true, width: 1.5 }] : [])], height: 220 }; }
+      ...(rd ? [{ name: `Nd（${c.refName}）`, color: COL.e, x: rd.x, y: rd.dop.map((v) => (v > 0 ? v : NaN)), ref: true, width: 1.5 }, { name: `Na（${c.refName}）`, color: COL.h, x: rd.x, y: rd.dop.map((v) => (v < 0 ? -v : NaN)), ref: true, width: 1.5 }] : [])], height: 220,
+      note: r ? `${same ? `${c.refName}的 doping 與目前元件相同，不重複畫。` : ''}${hasGe(r) ? '' : `${c.refName}沒有 Ge。`}` : undefined }; }
     case 'field': return { ...base, title: 'Electric field 與 quasi-electric field', yLabel: '電場（kV/cm）', series: [...mk('靜電場 −dψ/dx', COL.e, (q) => q.Ees, (q) => q.xm), ...mk('band grading 造成（只作用於 electron）', COL.m, (q) => q.Eqn, (q) => q.xm)], height: 250,
       note: '負值代表把 electron 推向 +x（collector）。band edge 含 BGN，junction 處的尖峰來自 BGN 突變。' };
     case 'recomb': return { ...base, title: 'Recombination rate', yLabel: 'R（cm⁻³s⁻¹）', ylog: true, minDecades: 12, series: [...mk('SRH', COL.c, (q) => q.srh), ...mk('Auger', COL.d, (q) => q.aug)], height: 230, note: '只畫正值；reverse-biased 區為淨 generation（負值）不顯示。' };
@@ -49,6 +57,8 @@ export function elSpec(k: ElKey, c: ElCtx): Spec {
     case 'gummel': return { title: `Gummel plot（${cb}）`, xLabel: 'V_BE（V）', yLabel: '電流（A，1 µm²）', ylog: true, series: [...mk('I_C', COL.e, (r) => r.ic), ...mk('I_B', COL.h, (r) => r.ib)], marks: [{ x: c.vbe, label: '目前偏壓' }], height: 260 };
     case 'beta': return { ...icx, title: `β 對 I_C（${cb}）`, yLabel: 'β = I_C/I_B', ylog: true, series: mk('β', COL.e, (r) => r.beta, ic), height: 240 };
     case 'ft': return { ...icx, x: [1e-3, 20], title: `1D intrinsic f_T 對 I_C（${cb}）`, yLabel: 'f_T（GHz）', series: mk('f_T', COL.e, (r) => r.fT / 1e9, ic), height: 240, note: 'Quasi-static，不含 parasitic RC、base resistance 與 2D 效應，不能預測實際製程。' };
+    case 'fmax': return { ...icx, x: [1e-3, 20], title: `f_max 對 I_C（${cb}）`, yLabel: 'f_max（GHz）', series: [...mk('含寄生假設', COL.e, (r) => (r.hf?.fmax ?? NaN) / 1e9, ic), ...mk('只含 intrinsic r_b 與 C_μ（上限）', COL.c, (r) => (r.hf?.fmaxI ?? NaN) / 1e9, ic)], height: 240,
+      note: `寄生為教學假設，非量測值：W_E ${GEO.we} µm、L_E ${GEO.le} µm × ${GEO.n}、外部 r_b ${GEO.rbx} Ω·µm、r_e ${GEO.re}、r_c ${GEO.rc} Ω·µm²、外部 C_BE 與 C_BC 各 ${GEO.cbex} fF/µm。` };
     case 'cap': return { ...icx, x: [1e-3, 20], title: `輸入電容 ΔQ/ΔV_BE（${cb}）`, yLabel: '電容（fF，1 µm²）', ylog: true, series: [...mk('Diffusion', COL.e, (r) => r.cdiff * 1e15, ic), ...mk('Depletion', COL.h, (r) => r.cdep * 1e15, ic)], height: 240, note: '依 Cressler 12.3.3 的 regional analysis，用 Δn 與 Δp 是否重疊來分開。' };
     case 'tau': { const n = ['τ_E', 'τ_EB', 'τ_B', 'τ_BC', 'τ_C'], cs = [COL.c, COL.h, COL.e, COL.m, COL.d];
       return { ...icx, x: [1e-2, 20], title: 'τ_EC 各區貢獻', yLabel: '時間（ps）', ylog: true, minDecades: 5, series: n.flatMap((s, i) => [{ name: s, color: cs[i], x: ic(D), y: D.map((r) => (r.tau[i] ?? NaN) * 1e12) }, ...(R.length ? [{ name: '', color: cs[i], x: ic(R), y: R.map((r) => (r.tau[i] ?? NaN) * 1e12), ref: true, width: 1.2 }] : [])]), height: 260, note: `τ_EB、τ_BC 是 depletion region 充電時間。${R.length ? `虛線為${c.refName}。` : ''}` }; }
@@ -70,7 +80,7 @@ export function toCsv(point: PointResult | null, g: ElCtx['g'] | null, o: ElCtx[
       for (let i = 0; i < q.x.length; i++) L.push([q.x[i], q.ge[i], q.dop[i], q.Ec[i], q.Ev[i], q.Efn[i], q.Efp[i], q.n[i], q.p[i], q.srh[i], q.aug[i]].map((v) => +v.toPrecision(8)).join(','));
     }
   }
-  if (g) for (const [n, r] of [['device', g.dev], ['reference', g.ref]] as const) { L.push(`[gummel ${n}]`, 'VBE_V,converged,IC_A,IB_A,beta,fT_Hz,gm_S,Cin_F,Cdiff_F,Cdep_F,Tj_K'); for (const v of r) L.push([v.vbe.toFixed(3), v.ok ? 1 : 0, v.ic, v.ib, v.beta, v.fT, v.gm, v.cin, v.cdiff, v.cdep, v.tj].join(',')); }
+  if (g) for (const [n, r] of [['device', g.dev], ['reference', g.ref]] as const) { L.push(`[gummel ${n}]`, 'VBE_V,converged,IC_A,IB_A,beta,fT_Hz,gm_S,Cin_F,Cdiff_F,Cdep_F,Tj_K,fmax_assumed_parasitics_Hz,fmax_intrinsic_Hz'); for (const v of r) L.push([v.vbe.toFixed(3), v.ok ? 1 : 0, v.ic, v.ib, v.beta, v.fT, v.gm, v.cin, v.cdiff, v.cdep, v.tj, v.hf?.fmax ?? '', v.hf?.fmaxI ?? ''].join(',')); }
   if (o) for (const [n, r] of [['device', o.dev], ['reference', o.ref]] as const) { L.push(`[output ${n}]`, 'curve,VCE_V,converged,IC_A,Tj_K'); for (const c of r) for (const v of c.pts) L.push([c.label, v.vce.toFixed(3), v.ok ? 1 : 0, v.ic, v.tj].join(',')); }
   return L.join('\n');
 }

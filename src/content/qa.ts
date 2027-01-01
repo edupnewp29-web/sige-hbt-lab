@@ -40,7 +40,7 @@ export const QAS: QA[] = [
   { id: 'fom', topic: 'Ge 與 base 設計', q: '這些 Ge 形狀的常見 FoM（β·V_A、f_T、τ_B）各是多少？',
     short: '到「比較」分頁按「計算 Ge 形狀總表」，會用同一組摻雜逐一求解六種 Ge 形狀。',
     book: `${C} 4.3.4：β·V_A 是類比電路的 FoM；5.3：f_T 是速度的 FoM。`,
-    infer: '選擇原則：類比精度看 β·V_A，由出口 Ge 決定；速度看 τ_B，由 grading 決定；β 只要夠用即可。f_max 與 BV_CEO 需要 2D base resistance、parasitic 與 avalanche，本工具不提供。', acts: [{ label: '前往比較分頁', preset: 'A', ref: 'si', compare: true, bias: { vbe: 0.65, vce: 1.65 } }] },
+    infer: '選擇原則：類比精度看 β·V_A，由出口 Ge 決定；速度看 τ_B，由 grading 決定；β 只要夠用即可。f_max 取決於 base resistance 與 parasitic，本工具以假設值估算（AC 圖）；BV_CEO 需要 avalanche，不提供。', acts: [{ label: '前往比較分頁', preset: 'A', ref: 'si', compare: true, bias: { vbe: 0.65, vce: 1.65 } }] },
   { id: 'bandwhy', topic: 'Ge 與 base 設計', q: 'Ge 的能帶差主要在 valence band，為什麼 band diagram 卻是 conduction band 傾斜？',
     short: '因為 base 是 p-type 且準中性，hole 濃度被 doping 釘住，Ev 到 Efp 的距離就被釘住；Ev 不能動，bandgap 的縮小只好表現成 Ec 下降。',
     book: `${C} 4.1（p.95–97）：Ge 造成 valence band offset，但 p-type base 的 Fermi level 相對 valence band 固定，平衡後表現為 conduction band 下降。`,

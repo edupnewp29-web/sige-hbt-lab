@@ -1,5 +1,6 @@
 import type { Bias, DeviceParams } from '../physics/params';
 import { Device, type State } from './device';
+import { highFreq, type HF } from '../circuit/fromSolver';
 import { ibParts, pointMetrics, smallSignal, type PointMetrics } from './extract';
 import { solveAt, solveOp, T_MAX, thermalRoot, type Op } from './thermal';
 
@@ -11,18 +12,18 @@ export interface Profile {
   srh: Float64Array; aug: Float64Array; dn: Float64Array; dp: Float64Array;
   depE: [number, number]; depC: [number, number];
 }
-export interface PointResult { ok: boolean; status: string; metrics: PointMetrics; profile: Profile; params: DeviceParams; runaway?: boolean }
-export interface SweepRow { vbe: number; ok: boolean; runaway?: boolean; tj: number; alt?: boolean; ic: number; ib: number; beta: number; fT: number; gm: number; cin: number; cdiff: number; cdep: number; tau: number[]; ibp: number[] }
+export interface PointResult { ok: boolean; status: string; metrics: PointMetrics; profile: Profile; params: DeviceParams; runaway?: boolean; /** 只在 ac = true 時計算 */ hf?: HF; /** 0 V（V_BE = V_CE = 0）熱平衡能帶，300 K；E_F = 0 */ eq?: { x: Float64Array; Ec: Float64Array; Ev: Float64Array } }
+export interface SweepRow { vbe: number; ok: boolean; runaway?: boolean; tj: number; alt?: boolean; ic: number; ib: number; beta: number; fT: number; gm: number; cin: number; cdiff: number; cdep: number; tau: number[]; ibp: number[]; hf?: HF }
 export interface OutCurve { label: string; vbe: number; ib: number; pts: { vce: number; ic: number; ok: boolean; tj: number; runaway?: boolean }[] }
 
-const cache = new Map<string, { d: Device; s: State | null; op?: Op }>();
-function dev(p: DeviceParams) {
+const cache = new Map<string, { d: Device; s: State | null; op?: Op; eq?: PointResult['eq'] }>();
+function dev(p: DeviceParams): { d: Device; s: State | null; op?: Op; eq?: PointResult['eq'] } {
   const k = JSON.stringify(p); let c = cache.get(k);
   if (!c) { c = { d: new Device(p), s: null }; cache.set(k, c); if (cache.size > 12) cache.delete(cache.keys().next().value!); }
   return c;
 }
 const RUN = `熱失控：到 ${T_MAX} K 仍找不到熱穩態解（輸入功率持續大於散熱）`;
-export function solvePoint(p: DeviceParams, b: Bias): PointResult {
+export function solvePoint(p: DeviceParams, b: Bias, ac = false): PointResult {
   const c = dev(p); let d = c.d, s: State, runaway = false, heat = '';
   const near = (q?: Bias) => !!q && Math.abs(q.vbe - b.vbe) + Math.abs(q.vce - b.vce) < 0.6;
   if (p.selfHeat) {
@@ -44,6 +45,7 @@ export function solvePoint(p: DeviceParams, b: Bias): PointResult {
     Eqn[i] = (-(d.Vn[i + 1] - d.Vn[i]) * d.Vt) / d.h[i] / 1e3;
     jn[i] *= 1.602176634e-19; jp[i] *= 1.602176634e-19;
   }
+  if (ac && !c.eq) { const e = c.d.equilibrium(); if (e.converged) { const v = c.d.bands(e); c.eq = { x: c.d.x, Ec: v.Ec, Ev: v.Ev }; } }
   const m = pointMetrics(d, s), zero = new Float64Array(N);
   const ss = s.converged && b.vbe > 0.2 ? smallSignal(d, s) : null;
   // depletion region 邊界：多數載子降到摻雜一半
@@ -54,11 +56,11 @@ export function solvePoint(p: DeviceParams, b: Bias): PointResult {
   let pk = 0; for (let i = d.iB; i < N - 1; i++) pk = Math.max(pk, -Ees[i]);
   let f1 = d.iC; while (f1 < N - 2 && -Ees[f1] > 0.05 * pk) f1++;
   c1 = Math.max(c1, f1);
-  return { ok: s.converged, runaway, status: runaway ? RUN : s.converged ? `已收斂（${s.method}，殘差 ${s.residual.toExponential(1)}）${s.altPath ? '・由飽和側求得，此偏壓可能有多重穩態解' : ''}${heat}` : `未收斂（殘差 ${s.residual.toExponential(1)}）`, metrics: m, params: p,
+  return { ok: s.converged, runaway, status: runaway ? RUN : s.converged ? `已收斂（${s.method}，殘差 ${s.residual.toExponential(1)}）${s.altPath ? '・由飽和側求得，此偏壓可能有多重穩態解' : ''}${heat}` : `未收斂（殘差 ${s.residual.toExponential(1)}）`, metrics: m, params: p, hf: ac && ss ? highFreq(d, s, true) : undefined, eq: ac ? c.eq : undefined,
     profile: { x: d.x, ge: d.ge, dop: d.dop, nie: d.nie, ...bd, n, p: h, xm, Ees, Eqn, jn, jp, srh, aug, dn: ss?.ok ? ss.regional.dn : zero, dp: ss?.ok ? ss.regional.dp : zero, depE: [d.x[e0], m.nb.xE], depC: [m.nb.xC, d.x[c1]] } };
 }
 /** V_CB 固定的 Gummel sweep；generator 讓 worker 可在每點之間檢查是否已過期 */
-export function* gummelSweep(p: DeviceParams, vcb: number, v0?: number, v1 = 1.0, dv = 0.02): Generator<SweepRow> {
+export function* gummelSweep(p: DeviceParams, vcb: number, v0?: number, v1 = 1.0, dv = 0.02, ac = false): Generator<SweepRow> {
   const c0 = dev(p).d; let o: Op = { d: c0, s: c0.equilibrium(), ok: true }, runaway = false;
   // 預設：低電流區較疏、f_T peak 與 Kirk 區（> 0.7 V）加密
   const vs = v0 === undefined ? Array.from({ length: 41 }, (_, k) => (k < 10 ? 0.3 + k * 0.04 : 0.7 + (k - 10) * 0.01)) : Array.from({ length: Math.round((v1 - v0) / dv) + 1 }, (_, k) => v0 + k * dv);
@@ -71,7 +73,7 @@ export function* gummelSweep(p: DeviceParams, vcb: number, v0?: number, v1 = 1.0
     // 小訊號在固定溫度下取：射頻下溫度來不及變化
     const { d, s } = o, c = d.currents(s), q = smallSignal(d, s), t = q.regional, g = q.ok ? 1 : NaN;
     yield { vbe: v, ok: true, alt: s.altPath, tj: d.T, ic: c.ic, ib: c.ib, beta: c.ic > 0 && c.ib > 0 ? c.ic / c.ib : NaN, fT: q.fT * g, gm: q.gm * g, cin: q.cin * g,
-      cdiff: (t.tauE + t.tauB + t.tauC) * q.gm * g, cdep: (t.tauEB + t.tauBC) * q.gm * g, tau: [t.tauE, t.tauEB, t.tauB, t.tauBC, t.tauC], ibp: ibParts(d, s) };
+      cdiff: (t.tauE + t.tauB + t.tauC) * q.gm * g, cdep: (t.tauEB + t.tauBC) * q.gm * g, tau: [t.tauE, t.tauEB, t.tauB, t.tauBC, t.tauC], ibp: ibParts(d, s), hf: ac ? highFreq(d, s) : undefined };
   }
 }
 /** 固定溫度的元件，由 r 出發對 V_BE 用有上下界的 secant 求 I_B = tgt；最後誤差仍大於 0.1% 即標為未收斂 */

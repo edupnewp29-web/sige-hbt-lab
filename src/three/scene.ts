@@ -104,7 +104,8 @@ export class Scene3D {
   refresh() {
     if (!this.ok || !this.data) return; const { dev, ref } = this.data, was = this.b.g.visible, ws = this.side; this.side = this.compact && this.host.clientWidth > 1.5 * this.host.clientHeight;
     this.a.tiny = this.b.tiny = !!ref && this.side; this.a.update(dev, this.look, this.dark); this.b.g.visible = !!ref; if (ref) this.b.update(ref, this.look, this.dark);
-    const sd = !!ref && this.side; this.a.g.position.set(sd ? -7.6 : 0, ref && !sd ? 2.5 : 0, 0); this.b.g.position.set(sd ? 7.6 : 0, sd ? 0 : -3.3, 0); if ((was !== !!ref || ws !== this.side) && this.home) this.size();
+    const sd = !!ref && this.side; this.a.g.position.set(sd ? -7.6 : 0, ref && !sd ? 2.5 : this.look.delay && !this.look.band ? 1.7 : 0, 0); // 沒有 Ec 地形時上移置中，留出下方標籤的空間
+    this.b.g.position.set(sd ? 7.6 : 0, sd ? 0 : -3.3, 0); if ((was !== !!ref || ws !== this.side) && this.home) this.size();
   }
   cursor(x: number | null) { if (this.ok) { this.a.cursor(x); this.b.cursor(x); } }
   private loop(t: number) {

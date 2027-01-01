@@ -25,7 +25,7 @@ function urgent() {
 }
 function doPoint(r: Req) {
   if (r.ch !== 'point' || stale(r)) return;
-  try { post({ id: r.id, ch: 'point', done: true, point: { dev: solvePoint(r.p, r.bias), ref: solvePoint(r.ref, r.bias) } }); }
+  try { post({ id: r.id, ch: 'point', done: true, point: { dev: solvePoint(r.p, r.bias, true), ref: solvePoint(r.ref, r.bias, true) } }); }
   catch (err) { post({ id: r.id, ch: 'point', done: true, error: String(err) }); }
 }
 async function pump() {
@@ -50,9 +50,9 @@ async function run(r: Req) {
     case 'point': doPoint(r); return;
     case 'gummel': {
       const out = { dev: [], ref: [] } as NonNullable<Res['gummel']>;
-      if (!(await drain(r, gummelSweep(r.p, r.vcb), (v) => out.dev.push(v)))) return;
+      if (!(await drain(r, gummelSweep(r.p, r.vcb, undefined, undefined, undefined, true), (v) => out.dev.push(v)))) return;
       post({ id: r.id, ch: r.ch, done: false, gummel: out });
-      if (!(await drain(r, gummelSweep(r.ref, r.vcb), (v) => out.ref.push(v)))) return;
+      if (!(await drain(r, gummelSweep(r.ref, r.vcb, undefined, undefined, undefined, true), (v) => out.ref.push(v)))) return;
       post({ id: r.id, ch: r.ch, done: true, gummel: out }); return;
     }
     case 'output': {

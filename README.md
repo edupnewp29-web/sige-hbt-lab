@@ -40,7 +40,7 @@ $env:PATH = "$PWD\.tools\node;$env:PATH"
 
 | 模式 | 內容 |
 |---|---|
-| 探索 | 調整參數與偏壓，並列看 Doping profile、Band diagram、DC、AC 四張主圖；每張可切換同類的圖（位置圖共 7 種、電性圖共 8 種） |
+| 探索 | 調整參數與偏壓，並列看 Doping profile、Band diagram、DC、AC 四張主圖；每張可切換同類的圖（位置圖共 7 種、電性圖共 9 種） |
 | 比較 | 與「同 doping、無 Ge」或釘選元件對照，列出倍率與低注入解析式；Ge 形狀總表 |
 | 教學 | 9 步，從 NPN 符號到 Kirk effect |
 | 電路 | 六個電路的電路圖、指標、最大限制排序；元件來源可切換 |
@@ -71,6 +71,7 @@ $$
 
 ## 全螢幕
 
+- 每張圖的圖例可以點選，用來隱藏或顯示該項目；探索頁會記住選擇，按「重設」恢復預設。
 - 電腦：上方「全螢幕」切換整頁；四張主圖、圖表與教學等面板可各自「放大」，按 Esc 還原。
 - Android：按「全螢幕」。也可由瀏覽器選單加入主畫面。
 - iPhone：瀏覽器不開放網頁全螢幕，請用 Safari「分享 → 加入主畫面」，再從圖示開啟。
@@ -158,14 +159,15 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 - Preset C 也加上與 A、B 相同的 100 nm n⁺ subcollector。
 - 由上述 E_g、N_c、N_v 算得 n_i 約 1.07e10 cm⁻³；Sze 列的實驗值為 9.65e9 cm⁻³。為了自洽，採計算值。
 - Velocity saturation 在所有介面 preset 中預設開啟（v1.6.0 起）；關閉且 I_C 超過 q·v_sat·N_C 的 30% 時顯示警告。測試、驗證與「我的提問」的 A、B、C 數值以關閉為條件（`BASELINES`），按範例按鈕時會沿用並提示。驅動電場取靜電場加 Ge 漸變電場，不含 abrupt junction 的 BGN 跳階（v1.3.0 修正；先前會產生非物理阻力，使 IHP 預設的網格誤差達 11.5%）。
-- 面積固定 1 µm²，沒有任何 extrinsic 電阻與電容，因此 f_T 會高於實際元件。
+- f_max 由 solver 的 g_m、C_π、C_μ、R_B,sheet 組成 hybrid-π，再以 Mason's U 外插。幾何與寄生取 `src/circuit/fromSolver.ts` 的 `GEO`（教學假設，非量測值）。
+- 除 f_max 與電路分頁外，面積固定 1 µm²，沒有任何 extrinsic 電阻與電容，因此 f_T 會高於實際元件。
 - Doping 高於約 1e19 cm⁻³ 時，Boltzmann statistics 只是近似。
 - Strain 警告只適合判斷量級。
 - Ge 可調到 40%；超過 25% 時介面標示「外插範圍」：ΔE_g 仍用同一條線性式，mobility 也未針對高 Ge 校正，只適合看趨勢。25% 與 40% 都是本專案設定，不是物理極限。
 
 ## 驗證結果
 
-2027-01-01 於 Windows 11、Node 24.24.0 執行。`npm test`：12 個檔案、73 項測試全數通過。
+2027-01-01 於 Windows 11、Node 24.24.0 執行。`npm test`：13 個檔案、78 項測試全數通過。
 
 | 檢查 | Preset A | Preset B | Preset C | 門檻 |
 |---|---|---|---|---|

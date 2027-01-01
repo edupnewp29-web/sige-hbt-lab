@@ -1,9 +1,16 @@
 /** 輕量 SVG 線圖：單一 y 軸、log/linear、hover crosshair + tooltip、外部游標同步、表格檢視 */
-import { rich, richSvg } from '../ui/dom';
-export interface Series { name: string; color: string; x: ArrayLike<number>; y: ArrayLike<number>; ref?: boolean; width?: number; label?: string; dots?: boolean; dash?: string }
+import { rich, richSvg, store } from '../ui/dom';
+/** 圖例的顯示狀態：鍵為「圖 id|系列名」。id 以 x: 開頭（探索頁）者寫入 localStorage */
+const shown = new Map<string, boolean>(); try { for (const [k, v] of Object.entries(JSON.parse(store.get('series') ?? '{}'))) shown.set(k, !!v); } catch { /* 格式錯誤時用預設 */ }
+const save = () => store.set('series', JSON.stringify(Object.fromEntries([...shown].filter(([k]) => k.startsWith('x:')))));
+/** 恢復預設顯示項目；all = false 時保留探索頁的選擇 */
+export function resetShown(all: boolean) { for (const k of [...shown.keys()]) if (all || !k.startsWith('x:')) shown.delete(k); save(); }
+/** 依圖例狀態篩選；沒有名稱的系列跟隨前一個有名稱的系列 */
+export function visible(l: Series[], on: (q: Series) => boolean): Series[] { let keep = true; return l.filter((q) => { if (q.name) keep = on(q); return keep; }); }
+export interface Series { name: string; color: string; x: ArrayLike<number>; y: ArrayLike<number>; ref?: boolean; width?: number; label?: string; dots?: boolean; dash?: string; /** 畫在右軸（y2）；fill 為由 0 起的半透明色塊 */ right?: boolean; fill?: boolean; /** 預設隱藏，可由圖例打開 */ off?: boolean }
 export interface Spec {
   title: string; xLabel: string; yLabel: string; xlog?: boolean; ylog?: boolean;
-  x?: [number, number]; y?: [number, number]; series: Series[];
+  x?: [number, number]; y?: [number, number]; /** 右軸（線性） */ y2?: { label: string; range: [number, number]; color: string }; series: Series[];
   regions?: { x0: number; x1: number; label: string; tint?: string }[];
   marks?: { x: number; y?: number; label: string }[]; note?: string; height?: number;
   fx?: (v: number) => string; fy?: (v: number) => string; positional?: boolean; minDecades?: number;
@@ -23,8 +30,8 @@ export class Plot {
   readonly el = document.createElement('figure');
   private body = document.createElement('div'); private tip = document.createElement('div'); private head = document.createElement('figcaption'); private legend = document.createElement('div'); private foot = document.createElement('div');
   private svg: SVGSVGElement | null = null; private cross: SVGLineElement | null = null; private dots: SVGGElement | null = null;
-  private spec: Spec | null = null; private table = false; private msg = '';
-  private g = { l: 58, r: 14, t: 10, b: 38, w: 400, h: 230 }; private sx = (v: number) => v; private sy = (v: number) => v; private ix = (v: number) => v;
+  private spec: Spec | null = null; private id = ''; private static n = 0; private uid = `p${Plot.n++}`; private vis: Series[] = []; private table = false; private msg = '';
+  private g = { l: 58, r: 14, t: 10, b: 38, w: 400, h: 230 }; private sx = (v: number) => v; private sy = (v: number) => v; private sy2 = (v: number) => v; private ix = (v: number) => v;
   private ro: ResizeObserver;
   /** fit：桌機時高度填滿所在的卡片 */
   constructor(private onHover?: (x: number | null) => void, private fit = false) {
@@ -37,7 +44,8 @@ export class Plot {
     this.body.addEventListener('pointermove', mv); this.body.addEventListener('pointerdown', mv);
     this.body.addEventListener('pointerleave', () => { this.setCursor(null); this.onHover?.(null); });
   }
-  set(spec: Spec) { this.spec = spec; this.msg = ''; this.draw(); }
+  /** id：記住圖例選擇用的固定名稱 */
+  set(spec: Spec, id = this.uid) { this.spec = spec; this.id = id; this.msg = ''; this.draw(); }
   /** 未收斂或尚無資料：清空曲線，只顯示訊息 */
   message(title: string, m: string) { this.spec = null; this.msg = m; this.head.replaceChildren(rich(title)); this.draw(); }
   busy(b: boolean) { this.el.classList.toggle('busy', b); }
@@ -50,20 +58,24 @@ export class Plot {
   }
   private draw() {
     this.svg?.remove(); this.svg = null; this.body.querySelector('table')?.remove(); this.body.querySelector('.plot-msg')?.remove(); this.tip.hidden = true;
-    const s = this.spec;
-    if (!s) { this.legend.replaceChildren(); this.foot.textContent = ''; const d = document.createElement('div'); d.className = 'plot-msg'; d.textContent = this.msg; this.body.append(d); return; }
+    const full = this.spec;
+    if (!full) { this.legend.replaceChildren(); this.foot.textContent = ''; const d = document.createElement('div'); d.className = 'plot-msg'; d.textContent = this.msg; this.body.append(d); return; }
+    const key = (q: Series) => `${this.id}|${q.name}`, on = (q: Series) => shown.get(key(q)) ?? !q.off;
+    const s: Spec = { ...full, series: visible(full.series, on) }; this.vis = s.series;
     this.head.replaceChildren(document.createElement('span'));
     this.head.firstElementChild!.append(rich(s.title));
     const tb = document.createElement('button'); tb.className = 'mini'; tb.textContent = this.table ? '圖形' : '表格'; tb.onclick = () => { this.table = !this.table; this.draw(); }; this.head.append(tb);
-    const seen = new Set<string>();
-    this.legend.replaceChildren(...s.series.filter((q) => q.name && !seen.has(q.name) && seen.add(q.name)).map((q) => {
-      const d = document.createElement('span'); d.innerHTML = `<svg width="22" height="8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" stroke="${q.color}" stroke-width="2.5" ${q.dash || q.ref ? `stroke-dasharray="${q.dash ?? '5 3'}"` : ''}/></svg>`; const t = document.createElement('b'); t.append(rich(q.name)); d.append(t); return d;
+    const seen = new Set<string>(), many = new Set(full.series.map((q) => q.name).filter(Boolean)).size > 1;
+    this.legend.replaceChildren(...full.series.filter((q) => q.name && !seen.has(q.name) && seen.add(q.name)).map((q) => {
+      const d = document.createElement(many ? 'button' : 'span'); if (many) { const v = on(q); d.setAttribute('aria-pressed', String(v)); d.title = v ? '點一下隱藏' : '點一下顯示'; d.onclick = () => { shown.set(key(q), !v); save(); this.draw(); }; } d.innerHTML = `<svg width="22" height="8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" stroke="${q.color}" stroke-width="2.5" ${q.dash || q.ref ? `stroke-dasharray="${q.dash ?? '5 3'}"` : ''}/></svg>`; const t = document.createElement('b'); t.append(rich(q.name)); d.append(t); return d;
     }));
     this.foot.replaceChildren(rich(s.note ?? ''));
+    if (full.series.length && !s.series.length) { const d = document.createElement('div'); d.className = 'plot-msg'; d.textContent = '所有項目都已隱藏。點上方圖例可再顯示。'; this.body.append(d); return; }
     if (this.table) return this.drawTable(s);
-    const W = Math.max(240, this.body.clientWidth || 400), H = this.height(s), g = (this.g = { ...this.g, w: W, h: H });
+    const W = Math.max(240, this.body.clientWidth || 400), H = this.height(s), g = (this.g = { ...this.g, r: s.y2 ? 52 : 14, w: W, h: H });
     const all: number[] = [], xs: number[] = [];
-    for (const q of s.series) for (let i = 0; i < q.x.length; i++) { const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || (s.x && (x < s.x[0] || x > s.x[1])) || (s.xlog && x <= 0)) continue; xs.push(x); if (!s.ylog || y > 0) all.push(y); }
+    for (const q of s.series) for (let i = 0; i < q.x.length && !q.right; i++) { const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || (s.x && (x < s.x[0] || x > s.x[1])) || (s.xlog && x <= 0)) continue; xs.push(x); if (!s.ylog || y > 0) all.push(y); }
+    if (!all.length && s.y && s.series.some((q) => q.right)) all.push(...s.y);
     if (!all.length) { this.spec = null; this.msg = '沒有可顯示的資料'; const t = s.title; this.draw(); this.head.replaceChildren(rich(t)); return; }
     let [x0, x1] = s.x ?? [xs.reduce((a, b) => Math.min(a, b)), xs.reduce((a, b) => Math.max(a, b))];
     let y0 = all.reduce((a, b) => Math.min(a, b)), y1 = all.reduce((a, b) => Math.max(a, b));
@@ -73,6 +85,7 @@ export class Plot {
     if (x0 === x1) x1 = x0 + 1;
     const pw = W - g.l - g.r, ph = H - g.t - g.b, lx = (v: number) => (s.xlog ? Math.log10(v) : v), ly = (v: number) => (s.ylog ? Math.log10(v) : v);
     this.sx = (v) => g.l + ((lx(v) - lx(x0)) / (lx(x1) - lx(x0))) * pw; this.sy = (v) => g.t + (1 - (ly(v) - ly(y0)) / (ly(y1) - ly(y0))) * ph;
+    if (s.y2) { const [a, b] = s.y2.range; this.sy2 = (v) => g.t + (1 - (v - a) / (b - a)) * ph; }
     this.ix = (p) => { const t = lx(x0) + ((p - g.l) / pw) * (lx(x1) - lx(x0)); return s.xlog ? 10 ** t : t; };
     const mk = (n: string, a: Record<string, string | number>, p?: Element, txt?: string) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, String(a[k])); if (txt != null) { if (txt.includes('_')) richSvg(e, txt); else e.textContent = txt; } p?.append(e); return e; };
     const svg = (this.svg = mk('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${s.title}；橫軸 ${s.xLabel}，縱軸 ${s.yLabel}` }) as SVGSVGElement);
@@ -90,13 +103,19 @@ export class Plot {
     mk('line', { x1: g.l, x2: g.l + pw, y1: g.t + ph, y2: g.t + ph, class: 'axis' }, svg);
     mk('text', { x: g.l + pw / 2, y: H - 4, class: 'ax-t', 'text-anchor': 'middle' }, svg, s.xLabel);
     mk('text', { x: 12, y: g.t + ph / 2, class: 'ax-t', 'text-anchor': 'middle', transform: `rotate(-90 12 ${g.t + ph / 2})` }, svg, s.yLabel);
+    if (s.y2) { // 右軸刻度與文字旁的色條都用該系列的顏色，避免與左軸混淆
+      const X = g.l + pw; mk('line', { x1: X, x2: X, y1: g.t, y2: g.t + ph, stroke: s.y2.color, 'stroke-width': 1.5 }, svg);
+      for (const v of ticks(...s.y2.range, 4)) { const y = this.sy2(v); mk('line', { x1: X, x2: X + 4, y1: y, y2: y, stroke: s.y2.color, 'stroke-width': 1.5 }, svg); mk('text', { x: X + 7, y: y + 4, class: 'tick' }, svg, String(+v.toPrecision(4))); }
+      mk('text', { x: W - 13, y: g.t + ph / 2, class: 'ax-t', 'text-anchor': 'middle', transform: `rotate(90 ${W - 13} ${g.t + ph / 2})` }, svg, s.y2.label);
+    }
     const pl = mk('g', { 'clip-path': `url(#${id})` }, svg), used: number[] = [];
     for (const q of s.series) {
-      let d = '', pen = false, last: [number, number] | null = null;
+      const sy = q.right ? this.sy2 : this.sy; let d = '', pen = false, last: [number, number] | null = null;
       for (let i = 0; i < q.x.length; i++) {
-        const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || (s.ylog && y <= 0) || (s.xlog && x <= 0)) { pen = false; continue; }
-        const X = this.sx(x), Y = Math.max(-1e4, Math.min(1e4, this.sy(y))); d += `${pen ? 'L' : 'M'}${X.toFixed(1)} ${Y.toFixed(1)}`; pen = true; if (x <= x1 + 1e-9) last = [X, Y];
+        const x = q.x[i], y = q.y[i]; if (!isFinite(x) || !isFinite(y) || (s.ylog && !q.right && y <= 0) || (s.xlog && x <= 0)) { pen = false; continue; }
+        const X = this.sx(x), Y = Math.max(-1e4, Math.min(1e4, sy(y))); d += `${pen ? 'L' : 'M'}${X.toFixed(1)} ${Y.toFixed(1)}`; pen = true; if (x <= x1 + 1e-9) last = [X, Y];
       }
+      if (q.fill && d) mk('path', { d: `${d}L${this.sx(q.x[q.x.length - 1]).toFixed(1)} ${sy(0).toFixed(1)}L${this.sx(q.x[0]).toFixed(1)} ${sy(0).toFixed(1)}Z`, fill: q.color, opacity: 0.22 }, pl);
       mk('path', { d, fill: 'none', stroke: q.color, 'stroke-width': q.width ?? 2, 'stroke-linejoin': 'round', 'stroke-dasharray': q.dash ?? (q.ref ? '5 3' : 'none'), opacity: q.ref ? 0.85 : 1 }, pl);
       if (q.label && last) { let Y = Math.min(g.t + ph - 4, Math.max(g.t + 22, last[1] - 5)); for (let k = 0; k < 6 && used.some((u) => Math.abs(u - Y) < 12); k++) Y -= 12; used.push(Y); mk('text', { x: Math.min(last[0], g.l + pw) - 4, y: Y, class: 'dl', 'text-anchor': 'end' }, svg, q.label); }
     }
@@ -124,8 +143,8 @@ export class Plot {
     if (x == null || !(X >= g.l - 0.5 && X <= g.w - g.r + 0.5)) { this.cross.setAttribute('visibility', 'hidden'); this.tip.hidden = true; return; }
     this.cross.setAttribute('x1', String(X)); this.cross.setAttribute('x2', String(X)); this.cross.setAttribute('visibility', 'visible');
     let h = `<b>${s.xLabel.replace(/（.*/, '')} ${s.fx ? s.fx(x) : fmt(x, 4)}</b>`;
-    for (const q of s.series) {
-      const y = at(q, x); if (!isFinite(y)) continue; const Y = this.sy(y);
+    for (const q of this.vis) {
+      const y = at(q, x); if (!isFinite(y)) continue; const Y = (q.right ? this.sy2 : this.sy)(y);
       if (Y > g.t && Y < g.h - g.b) { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', String(X)); c.setAttribute('cy', String(Y)); c.setAttribute('r', '4'); c.setAttribute('fill', q.color); c.setAttribute('class', 'ring'); this.dots.append(c); }
       h += `<div><i style="background:${q.color};${q.ref ? 'opacity:.55' : ''}"></i>${q.name || ''} ${q.name && q.label ? '' : q.label ?? ''}<span>${s.fy ? s.fy(y) : fmt(y)}</span></div>`;
     }
