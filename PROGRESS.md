@@ -34,3 +34,7 @@
 - 3D 圖預設改為延遲著色。數字來自 `smallSignal` 的 regional analysis（與「τ_EC 分解」圖相同），分區與說明句在 `src/solver/delay.ts`。教學與提問頁仍用結構圖與粒子。
 - 接近 Kirk effect 的判斷用 I_C／(q·v_sat·N_C) > 0.8，與各 preset 的 f_T 峰值位置相符。
 - C-B depletion region 邊界：高電流時 electron 濃度可超過 0.5·N_C，改以電場範圍補足（只影響 3D 顯示）。
+
+## v1.10.0（2027-01-01，只在本機，未推送）
+- 探索頁改為四張主圖（`POS_GROUPS`、`EL_GROUPS` 定義每種圖屬於哪張卡片）。桌機時圖高填滿卡片（`Plot` 的 `fit`），手機為單欄。
+- 立體圖只在教學與提問頁顯示；其他頁面仍用原本的「圖表」面板。

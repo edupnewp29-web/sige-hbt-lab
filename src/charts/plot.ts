@@ -26,11 +26,12 @@ export class Plot {
   private spec: Spec | null = null; private table = false; private msg = '';
   private g = { l: 58, r: 14, t: 10, b: 38, w: 400, h: 230 }; private sx = (v: number) => v; private sy = (v: number) => v; private ix = (v: number) => v;
   private ro: ResizeObserver;
-  constructor(private onHover?: (x: number | null) => void) {
+  /** fit：桌機時高度填滿所在的卡片 */
+  constructor(private onHover?: (x: number | null) => void, private fit = false) {
     this.el.className = 'plot'; this.body.className = 'plot-body'; this.tip.className = 'plot-tip'; this.legend.className = 'plot-legend'; this.foot.className = 'plot-note';
     this.tip.hidden = true;
     this.el.append(this.head, this.legend, this.body, this.foot); this.body.append(this.tip);
-    let w0 = 0; this.ro = new ResizeObserver((e) => { const w = Math.round(e[0].contentRect.width); if (Math.abs(w - w0) > 1) { w0 = w; this.draw(); } }); this.ro.observe(this.body);
+    let w0 = 0, h0 = 0; this.ro = new ResizeObserver((e) => { const w = Math.round(e[0].contentRect.width), H = this.fit && innerWidth > 900 ? Math.round(e[0].contentRect.height) : 0; if (w && (Math.abs(w - w0) > 1 || Math.abs(H - h0) > 1)) { w0 = w; h0 = H; this.draw(); } }); this.ro.observe(this.body);
     addEventListener('resize', () => { if (this.spec && !this.table && this.el.isConnected && this.height(this.spec) !== this.g.h) this.draw(); });
     const mv = (e: PointerEvent) => this.move(e);
     this.body.addEventListener('pointermove', mv); this.body.addEventListener('pointerdown', mv);
@@ -42,6 +43,8 @@ export class Plot {
   busy(b: boolean) { this.el.classList.toggle('busy', b); }
   /** 圖表面板全螢幕時依視窗高度放大，其餘用固定高度 */
   private height(s: Spec) {
+    if (this.fit && innerWidth > 900) return Math.max(130, this.body.clientHeight);
+    if (this.fit && this.el.closest('.max')) return Math.max(230, Math.round(innerHeight * 0.55));
     if (this.el.closest('.panel-right.max')) return Math.max(230, Math.round(innerWidth > 900 ? innerHeight - 270 : innerHeight * 0.45));
     return Math.round((s.height ?? 230) * (innerWidth > 900 && innerHeight < 1000 ? 0.82 : 1));
   }

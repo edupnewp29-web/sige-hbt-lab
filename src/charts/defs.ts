@@ -30,9 +30,10 @@ export function posSpec(k: PosKey, c: PosCtx): Spec {
     case 'band': return { ...base, title: 'Band diagram', yLabel: '能量（eV）', series: [...mk('Ec', COL.e, (q) => q.Ec), ...mk('Ev', COL.h, (q) => q.Ev), ...mk('Efn', COL.c, (q) => q.Efn, undefined, '2 3'), ...mk('Efp', COL.m, (q) => q.Efp, undefined, '2 3')], height: 270 };
     case 'np': return { ...base, title: 'Electron／hole 濃度', yLabel: '濃度（cm⁻³）', ylog: true, minDecades: 14, series: [...mk('n', COL.e, (q) => q.n), ...mk('p', COL.h, (q) => q.p)], height: 250 };
     case 'ge': return { ...base, title: 'Ge profile', yLabel: 'Ge（%）', series: mk('Ge', COL.m, scale((q) => q.ge, 100)), height: 200 };
-    case 'dop': return { ...base, title: 'Doping profile（|Nd − Na|）', yLabel: '濃度（cm⁻³）', ylog: true, series: [
+    case 'dop': { const v = [...a.dop, ...(r?.dop ?? [])].map(Math.abs).filter((q) => q > 0), lo = v.reduce((m, q) => Math.min(m, q), Infinity), hi = v.reduce((m, q) => Math.max(m, q), 0);
+      return { ...base, y: [10 ** Math.floor(Math.log10(lo) - 0.15), 10 ** Math.ceil(Math.log10(hi) + 0.05)], title: 'Doping profile（|Nd − Na|）', yLabel: '濃度（cm⁻³）', ylog: true, series: [
       { name: 'n-type（Nd）', color: COL.e, x: a.x, y: a.dop.map((v) => (v > 0 ? v : NaN)) }, { name: 'p-type（Na）', color: COL.h, x: a.x, y: a.dop.map((v) => (v < 0 ? -v : NaN)) },
-      ...(r ? [{ name: `Nd（${c.refName}）`, color: COL.e, x: r.x, y: r.dop.map((v) => (v > 0 ? v : NaN)), ref: true, width: 1.5 }, { name: `Na（${c.refName}）`, color: COL.h, x: r.x, y: r.dop.map((v) => (v < 0 ? -v : NaN)), ref: true, width: 1.5 }] : [])], height: 220 };
+      ...(r ? [{ name: `Nd（${c.refName}）`, color: COL.e, x: r.x, y: r.dop.map((v) => (v > 0 ? v : NaN)), ref: true, width: 1.5 }, { name: `Na（${c.refName}）`, color: COL.h, x: r.x, y: r.dop.map((v) => (v < 0 ? -v : NaN)), ref: true, width: 1.5 }] : [])], height: 220 }; }
     case 'field': return { ...base, title: 'Electric field 與 quasi-electric field', yLabel: '電場（kV/cm）', series: [...mk('靜電場 −dψ/dx', COL.e, (q) => q.Ees, (q) => q.xm), ...mk('band grading 造成（只作用於 electron）', COL.m, (q) => q.Eqn, (q) => q.xm)], height: 250,
       note: '負值代表把 electron 推向 +x（collector）。band edge 含 BGN，junction 處的尖峰來自 BGN 突變。' };
     case 'recomb': return { ...base, title: 'Recombination rate', yLabel: 'R（cm⁻³s⁻¹）', ylog: true, minDecades: 12, series: [...mk('SRH', COL.c, (q) => q.srh), ...mk('Auger', COL.d, (q) => q.aug)], height: 230, note: '只畫正值；reverse-biased 區為淨 generation（負值）不顯示。' };
