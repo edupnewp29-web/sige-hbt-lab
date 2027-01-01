@@ -36,6 +36,7 @@ export class CircuitView {
     this.left = h('div', { class: 'cl' }, h('section', { class: 'ck' }, this.dia, this.use, this.stat, this.cards), this.lim, this.charts, this.extra, this.gloss);
     this.right = h('div', { class: 'cr' }, this.set, this.devBox, this.diff, this.nb, this.spec);
     this.el.append(h('p', { class: 'scope' }, rich(`△ ${SCOPE}`)), h('div', { class: 'lab' }, '元件來源'), this.srcBox, h('div', { class: 'lab' }, '電路'), this.kindBox, h('div', { class: 'cgrid' }, this.left, this.right));
+    for (const p of this.plots) p.tool = h('button', { class: 'mini', title: '只重設這張圖', onclick: () => p.resetSelf() }, '重設');
     this.charts.append(...this.plots.map((p) => h('section', { class: 'ck' }, p.el))); this.plots[2].el.parentElement!.hidden = false;
   }
   /** 元件或偏壓改變時呼叫。偏壓改變會更新目標 I_C；只改元件時沿用原目標（電路以電流偏壓） */

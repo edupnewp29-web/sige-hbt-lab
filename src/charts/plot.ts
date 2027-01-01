@@ -14,6 +14,8 @@ export function oldKeys(s: string) { return s.replaceAll('（Si BJT）', '（對
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export const isShown = (id: string, q: Series) => shown.get(`${id}|${keyOf(q)}`) ?? !q.off;
 export function setShown(id: string, name: string, v: boolean) { shown.set(`${id}|${name}`, v); save(); }
+/** 只恢復指定圖 id 的預設顯示項目 */
+export function clearShown(ids: string[]) { for (const k of [...shown.keys()]) if (ids.includes(k.slice(0, k.indexOf('|')))) shown.delete(k); save(); }
 /** 依圖例狀態篩選；沒有名稱的系列跟隨前一個有名稱的系列 */
 export function visible(l: Series[], on: (q: Series) => boolean): Series[] { let keep = true; return l.filter((q) => { if (q.name) keep = on(q); return keep; }); }
 export interface Series { name: string; /** 固定代號；沒有時用 name */ key?: string; color: string; x: ArrayLike<number>; y: ArrayLike<number>; ref?: boolean; width?: number; label?: string; dots?: boolean; dash?: string; /** 畫在右軸（y2）；fill 為由 0 起的半透明色塊 */ right?: boolean; fill?: boolean; /** 由該點垂直畫到軸底；只是畫法，不進表格與游標 */ drops?: { x: number; y: number }[]; /** 預設隱藏，可由圖例打開 */ off?: boolean; /** 由其他圖疊加進來：點圖例即移除 */ remove?: () => void }
@@ -48,13 +50,25 @@ export class Plot {
   constructor(private onHover?: (x: number | null) => void, private fit = false) {
     this.el.className = 'plot'; this.body.className = 'plot-body'; this.tip.className = 'plot-tip'; this.legend.className = 'plot-legend'; this.foot.className = 'plot-note';
     this.tip.hidden = true;
-    this.el.append(this.head, this.legend, this.body, this.foot); this.body.append(this.tip);
+    this.el.append(this.head, this.legend, this.body, this.foot, this.tip);
     let w0 = 0, h0 = 0; this.ro = new ResizeObserver((e) => { const w = Math.round(e[0].contentRect.width), H = this.fit && innerWidth > 900 ? Math.round(e[0].contentRect.height) : 0; if (w && (Math.abs(w - w0) > 1 || Math.abs(H - h0) > 1)) { w0 = w; h0 = H; this.draw(); } }); this.ro.observe(this.body);
     addEventListener('resize', () => { if (this.spec && !this.table && this.el.isConnected && this.height(this.spec) !== this.g.h) this.draw(); });
-    const mv = (e: PointerEvent) => this.move(e);
-    this.body.addEventListener('pointermove', mv); this.body.addEventListener('pointerdown', mv);
-    this.body.addEventListener('pointerleave', () => { this.setCursor(null); this.onHover?.(null); });
+    // 滑鼠：移開即消失。觸控：放開後游標線留著，點圖外或在原處再點一次收起；捲動頁面時不留
+    const mouse = (e: PointerEvent) => e.pointerType === 'mouse'; let again = false, x0 = 0, y0 = 0;
+    this.body.addEventListener('pointermove', (e) => this.move(e));
+    this.body.addEventListener('pointerdown', (e) => { const r = this.body.getBoundingClientRect(); x0 = e.clientX; y0 = e.clientY; again = this.pin != null && Math.abs(e.clientX - r.left - this.pin) < 24; this.move(e); });
+    this.body.addEventListener('pointerup', (e) => { if (!mouse(e) && again && Math.hypot(e.clientX - x0, e.clientY - y0) < 8) this.clearCursor(); });
+    this.body.addEventListener('pointercancel', () => this.clearCursor());
+    this.body.addEventListener('pointerleave', (e) => { if (mouse(e) || this.pin == null) this.clearCursor(); });
+    document.addEventListener('pointerdown', (e) => { if (this.pin != null && !this.body.contains(e.target as Node)) this.clearCursor(); }, true);
   }
+  /** 觸控留住的游標位置（相對於圖的 px） */ private pin: number | null = null;
+  /** 收起游標線與數值框，同步的圖也一起收起 */
+  clearCursor() { this.pin = null; this.setCursor(null); this.onHover?.(null); }
+  /** 回到圖形檢視並收起游標線；圖例選擇由呼叫端以 clearShown 清除 */
+  resetView() { this.table = false; this.clearCursor(); }
+  /** 獨立的圖（不屬於卡片）自行重設：圖例、表格檢視、游標線 */
+  resetSelf() { clearShown([this.uid]); this.resetView(); this.draw(); }
   /** id：記住圖例選擇用的固定名稱 */
   set(spec: Spec, id = this.uid) { this.spec = spec; this.id = id; this.msg = ''; this.draw(); }
   /** 未收斂或尚無資料：清空曲線，只顯示訊息 */
@@ -67,7 +81,7 @@ export class Plot {
     if (this.el.closest('.panel-right.max')) return Math.max(230, Math.round(innerWidth > 900 ? innerHeight - 270 : innerHeight * 0.45));
     return Math.round((s.height ?? 230) * (innerWidth > 900 && innerHeight < 1000 ? 0.82 : 1));
   }
-  private draw() {
+  private draw() { this.pin = null;
     this.svg?.remove(); this.svg = null; this.body.querySelector('table')?.remove(); this.body.querySelector('.plot-msg')?.remove(); this.tip.hidden = true;
     const full = this.spec;
     if (!full) { this.legend.replaceChildren(); this.foot.textContent = ''; const d = document.createElement('div'); d.className = 'plot-msg'; d.textContent = this.msg; this.body.append(d); return; }
@@ -157,10 +171,11 @@ export class Plot {
   private move(e: PointerEvent) {
     if (!this.svg || !this.spec) return;
     const r = this.svg.getBoundingClientRect(), p = ((e.clientX - r.left) / r.width) * this.g.w;
-    if (p < this.g.l || p > this.g.w - this.g.r) { this.setCursor(null); return; }
-    const x = this.ix(p); this.setCursor(x, true); this.onHover?.(x);
+    if (p < this.g.l || p > this.g.w - this.g.r) { this.clearCursor(); return; }
+    const x = this.ix(p), touch = e.pointerType !== 'mouse', B = this.body.getBoundingClientRect(); this.pin = touch ? e.clientX - B.left : null; this.setCursor(x, true, touch ? e.clientY - B.top : undefined); this.onHover?.(x);
   }
-  setCursor(x: number | null, tip = false) {
+  /** fy：手指在圖內的高度；有值時數值框放到對側並避開手指的高度 */
+  setCursor(x: number | null, tip = false, fy?: number) {
     if (!this.svg || !this.spec || !this.cross || !this.dots) return;
     this.dots.replaceChildren();
     const s = this.spec, g = this.g, X = x == null ? NaN : this.sx(x);
@@ -174,8 +189,13 @@ export class Plot {
     }
     if (!tip) { this.tip.hidden = true; return; }
     this.tip.innerHTML = h; this.tip.hidden = false;
-    const w = this.tip.offsetWidth, k = this.body.clientWidth / g.w; this.tip.style.left = `${X * k > this.body.clientWidth / 2 ? Math.max(0, X * k - w - 12) : X * k + 12}px`;
+    const w = this.tip.offsetWidth, H = this.tip.offsetHeight, bw = this.body.clientWidth, bh = this.body.clientHeight, k = bw / g.w, right = X * k > bw / 2, p = tipPos(X * k, right, w, H, bw, bh, fy); this.tip.style.left = `${this.body.offsetLeft + p.left}px`; this.tip.style.top = `${this.body.offsetTop + p.top}px`;
   }
+}
+/** 數值框相對於圖的位置。滑鼠：緊鄰游標線。觸控：靠對側邊緣，且上下避開手指 20 px 以上 */
+export function tipPos(X: number, right: boolean, w: number, h: number, bw: number, bh: number, fy?: number): { left: number; top: number } {
+  if (fy == null) return { left: right ? Math.max(0, X - w - 12) : X + 12, top: 14 };
+  return { left: right ? 4 : Math.max(0, bw - w - 4), top: fy > bh / 2 ? Math.min(4, fy - 20 - h) : Math.max(bh - h - 4, fy + 20) };
 }
 /** 線性內插；x 可為遞增或遞減，遇 NaN 回傳 NaN */
 function at(q: Series, x: number): number {

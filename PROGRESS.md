@@ -50,6 +50,11 @@
 - 疊圖：`catalog`／`compose`（`src/charts/defs.ts`）把其他圖的系列併入目前的 `Spec`；單位由 `yLabel` 括號內文字與 log/linear 判斷。位置圖彼此可疊，電性圖除 output 外彼此可疊（`ElCtx.axis` 換成目前圖的橫軸）。
 - 選擇存在 localStorage（`hbtlab.picks`），「重設」清除。疊加項目用獨立的五色（`--x1`～`--x5`）。
 
+## v1.16.0（2027-01-01，只在本機，未推送）
+- 每張圖獨立重設：`src/charts/reset.ts` 定義每張卡片包含的圖種並清除圖例與疊圖；分頁、專屬選項與 3D 由 `App.resetCard` 處理；電路頁的圖用 `Plot.resetSelf`。
+- Output 的「固定 V_BE／I_B」與「歸一化」由探索頁 DC 與其他頁的電性圖共用，重設任一張都會還原。
+- 觸控游標線由 `Plot.pin` 留住；數值框位置由 `tipPos` 計算，並移到 figure 下，不再被圖框裁掉。
+
 ## v1.15.0（2027-01-01，只在本機，未推送）
 - Doping 圖原本畫 `Device.dop`。junction 節點的值是兩側控制體積平均（對 Poisson 正確，總電荷守恆），拿來畫就出現斷口與半截斜線。改由 `dopingLines` 取設定的剖面，接面以 `drops` 垂直畫到軸底（不是資料點）；CSV 加註說明。求解器未改：六個 preset × 六個偏壓與 v1.13.0 逐位元相同（只有 IFX 與 C 0.9 V 的延遲／電容分區因上一項而變）。
 
