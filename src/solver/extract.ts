@@ -6,7 +6,9 @@ import type { Device, State } from './device';
 export interface NeutralBase { xE: number; xC: number; W: number; ok: boolean }
 /** neutral base 邊界：由 base contact 節點往兩側找 p = Na/2（線性內插，nm） */
 export function neutralBase(d: Device, s: State): NeutralBase {
-  const { p } = d.carriers(s), x = d.x, f = (i: number) => p[i] + 0.5 * Math.min(d.dop[i], 0);
+  const { p } = d.carriers(s), x = d.x, nu = d.p.nbShape !== 'log', { n } = d.carriers(s);
+  // 非均勻剖面的低濃度尾端會被 peak 溢出的 hole 填滿（p ≫ Na），並非中性，因此另要求淨電荷小於 Na/2
+  const f = (i: number) => { const a = p[i] + 0.5 * Math.min(d.dop[i], 0); return nu ? Math.min(a, n[i] - p[i] - 1.5 * Math.min(d.dop[i], 0)) : a; };
   const c = d.iB;
   if (f(c) <= 0) return { xE: x[c], xC: x[c], W: 0, ok: false };
   let i = c, j = c;

@@ -1,10 +1,11 @@
 import { checkParams, cleanName } from '../content/designs';
+import { BORON, toBoron, type BoronKey } from '../physics/base';
 import { noGe, type DeviceParams } from '../physics/params';
 /** 比較頁的選項：body = 只換元件結構；model = 元件固定，每一欄只改一項 parameter 或 model */
 export type CmpGroup = 'body' | 'model';
 export const MAX_CMP = 6;
 type Key = keyof DeviceParams;
-export const BODY_KEYS = ['Ne', 'We', 'NbE', 'NbC', 'Wb', 'Nc', 'Wc', 'Nsub', 'Wsub', 'geShape', 'geE', 'geC', 'geRamp', 'geOffE', 'geOffC'] as const satisfies readonly Key[];
+export const BODY_KEYS = ['Ne', 'We', 'NbE', 'NbC', 'nbShape', 'nbPk', 'nbPos', 'nbW', 'Wb', 'Nc', 'Wc', 'Nsub', 'Wsub', 'geShape', 'geE', 'geC', 'geRamp', 'geOffE', 'geOffC'] as const satisfies readonly Key[];
 export const FLAG_ITEMS = [['selfHeat', 'Self-heating'], ['vsat', 'Velocity saturation'], ['bgn', 'Bandgap narrowing'], ['geMob', 'Ge 修正 mobility'], ['geDos', 'Ge 修正 Nc、Nv'], ['geEps', 'Ge 修正 permittivity']] as const;
 /** [參數, 名稱, 單位, 下限, 上限, 預設比較值]；範圍與左側滑桿相同 */
 export const NUM_ITEMS = [['rth', 'R_th', 'K/W', 100, 20000, 6400], ['tau', 'SRH lifetime τ', 's', 1e-10, 1e-5, 1e-9], ['dEg', 'ΔEg 係數', 'eV', 0.5, 1, 0.6], ['evRatio', 'ΔEv／ΔEg', '', 0.5, 1, 0.5]] as const;
@@ -12,6 +13,9 @@ export type NumKey = (typeof NUM_ITEMS)[number][0]; export type FlagKey = (typeo
 export const MODEL_KEYS: readonly ModelKey[] = [...FLAG_ITEMS.map((f) => f[0]), ...NUM_ITEMS.map((n) => n[0])];
 /** 由目前元件換 Ge 形狀；最高 15% */
 export const GE_ITEMS = [['ge:none', '無 Ge', 0, 0], ['ge:box7', 'Box 7.5%', 0.075, 0.075], ['ge:tri', 'Triangular 0→15%', 0, 0.15], ['ge:trap', 'Trapezoidal 5→15%', 0.05, 0.15], ['ge:box15', 'Box 15%', 0.15, 0.15], ['ge:retro', 'Retrograde 15→0%', 0.15, 0]] as const;
+
+/** 由目前元件換 boron 形狀；總劑量相同 */
+export const BORON_ITEMS = BORON.map(([k, n]) => [`nb:${k}`, `Boron ${n}`] as const);
 
 export interface CmpState { group: CmpGroup; body: string[]; model: ModelKey[]; vals: Record<NumKey, number>; /** 倍率的基準；不在清單內時用第一項 */ base: string; /** 教學與提問帶入的元件 */ extra: { name: string; p: DeviceParams } | null }
 export interface CmpItem { id: string; name: string; p: DeviceParams }
@@ -34,6 +38,7 @@ export function cmpItems(s: CmpState, p: DeviceParams, curName: string, look: (k
     if (k === 'cur') return [{ id: k, name: curName, p }];
     if (k === 'extra') return s.extra ? [{ id: k, name: s.extra.name, p: withBody(p, s.extra.p) }] : [];
     const g = GE_ITEMS.find((v) => v[0] === k); if (g) return [{ id: k, name: g[1], p: k === 'ge:none' ? noGe(p) : { ...p, geShape: 'trapezoidal', geE: g[2], geC: g[3] } }];
+    if (k.startsWith('nb:')) { const b = BORON.find((v) => v[0] === k.slice(3)); return b ? [{ id: k, name: `Boron ${b[1]}`, p: toBoron(p, b[0] as BoronKey, 'dose') }] : []; }
     const d = look(k); return d ? [{ id: k, name: d.name, p: withBody(p, d.p) }] : [];
   }).slice(0, MAX_CMP);
 }

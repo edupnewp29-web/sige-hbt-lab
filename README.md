@@ -41,7 +41,7 @@ $env:PATH = "$PWD\.tools\node;$env:PATH"
 | 模式 | 內容 |
 |---|---|
 | 探索 | 調整參數與偏壓，並列看 Doping profile、Band diagram、DC、AC 四張主圖；每張可切換同類的圖（位置圖共 7 種、電性圖共 9 種） |
-| 比較 | 先選 Device body（只換元件結構）或 Parameter & model（同一元件，每欄只改一項），再勾選要比的項目，最多 6 項；列出數值、倍率與疊圖，細項在「更多比較」 |
+| 比較 | 先選 Device body（只換元件結構）或 Parameter & model（同一元件，每欄只改一項），再勾選要比的項目，最多 6 項；結果分成 Doping profile、DC、AC、列表四類；列表含數值、倍率與「更多比較」 |
 | 教學 | 9 步，從 NPN 符號到 Kirk effect |
 | 電路 | 六個電路的電路圖、指標、最大限制排序；元件來源可切換 |
 | 我的提問 | 讀教科書時問過的問題：教科書說法、推論（分開標示）、本 App 實算、一鍵重現 |
@@ -104,6 +104,13 @@ f_T 偏低是因為 drift-diffusion 不含 velocity overshoot，剖面也經過�
 - 兩者都不是公司公布的製程剖面；IFX 是開發階段元件，不是量產的 B11HFC。Emitter 濃度與厚度、thermal resistance 為推估或沿用 IHP 的值。
 - 1D 計算不含寄生，所以比實測高屬預期。沒有為了接近文獻而調整參數。本 App 不計算 BV_CEO。
 - STMicroelectronics、Tower、NXP、TSMC 找不到可用的公開垂直剖面，因此只在頁尾列規格與原因，沒有做成 preset。
+
+## Boron 形狀與 sweep 條件（v1.20.0）
+
+- Base 的 boron 可選 Uniform、Graded、Retrograde（兩側濃度之間為 log-linear）、Gaussian、Triangular、Trapezoidal（由 peak、位置、FWHM 決定）。換形狀、位置或寬度時可保持總劑量或 peak 相同。
+- 求解器的 doping、mobility、bandgap narrowing 與 electric field 都使用所選剖面。Junction 為 abrupt，位置由厚度固定，不隨 boron 形狀移動；三種 peak 形狀的邊緣最低取 1e16 cm⁻³（本專案設定）。
+- Peak 超過 1e20 cm⁻³、C 側 boron 低於 collector doping 或 punch-through 時會提示。業界元件仍是等劑量的矩形剖面，沒有改成文獻的實際形狀。
+- 「Bias」視窗分成 Operating point、DC sweep（Gummel 與 β、Output curve）與 AC，列出實際的 bias 條件；sweep 範圍、固定的 V_CB、V_CE 終點與曲線間距都可調整。AC 為 quasi-static，沒有 frequency sweep。
 
 ## 選擇比較對象與我的設計（v1.14.0）
 
@@ -187,7 +194,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 ## 驗證結果
 
-2027-01-02 於 Windows 11、Node 24.24.0 執行。`npm test`：21 個檔案、161 項測試全數通過。
+2027-01-02 於 Windows 11、Node 24.24.0 執行。`npm test`：23 個檔案、206 項測試全數通過。
 
 | 檢查 | Preset A | Preset B | Preset C | 門檻 |
 |---|---|---|---|---|

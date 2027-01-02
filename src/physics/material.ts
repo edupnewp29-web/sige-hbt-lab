@@ -28,9 +28,23 @@ export function netDoping(p: DeviceParams, x: number): number {
   if (x < sub) return p.Nc;
   return p.Nsub;
 }
+/** Gaussian、Triangular、Trapezoidal 的邊緣下限（cm⁻³，本專案設定），與滑桿下限相同 */
+export const NB_FLOOR = 1e16;
 export function baseDoping(p: DeviceParams, x: number): number {
   const t = Math.min(1, Math.max(0, (x - p.We) / p.Wb));
+  if (p.nbShape !== 'log') {
+    // d = 距 peak 的距離／FWHM；三種形狀在 d = 0.5 都恰為一半
+    const d = Math.abs(t - p.nbPos) / p.nbW, f = p.nbShape === 'gauss' ? 2 ** (-4 * d * d) : p.nbShape === 'tri' ? 1 - d : Math.min(1, 1.5 - 2 * d);
+    return Math.max(NB_FLOOR, p.nbPk * f);
+  }
   return p.NbE * Math.exp(t * Math.log(p.NbC / p.NbE));
+}
+/** E-B 與 C-B junction 內側的 boron 濃度 */
+export const baseEdges = (p: DeviceParams): [number, number] => (p.nbShape === 'log' ? [p.NbE, p.NbC] : [baseDoping(p, p.We), baseDoping(p, p.We + p.Wb)]);
+/** 剖面斜率改變的位置（nm），含 peak；供 mesh 與繪圖使用 */
+export function baseKnots(p: DeviceParams): number[] {
+  if (p.nbShape === 'log') return []; const k = p.nbShape === 'gauss' ? [0] : p.nbShape === 'tri' ? [0, 1 - NB_FLOOR / p.nbPk] : [0, 0.25, 0.75 - NB_FLOOR / p.nbPk / 2];
+  return k.flatMap((d) => (d ? [p.nbPos - d * p.nbW, p.nbPos + d * p.nbW] : [p.nbPos])).map((t) => p.We + t * p.Wb).filter((x) => x > p.We + 0.15 && x < p.We + p.Wb - 0.15).sort((a, b) => a - b);
 }
 /** apparent bandgap narrowing（eV） */
 export function bgn(net: number): number {

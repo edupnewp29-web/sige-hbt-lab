@@ -1,7 +1,7 @@
 {
   "name": "sige-hbt-bjt-lab",
   "private": true,
-  "version": "1.19.0",
+  "version": "1.20.0",
   "type": "module",
   "description": "SiGe HBT／Si BJT 立體互動實驗室：1D drift-diffusion solver + 3D + 教學",
   "scripts": {

@@ -1,18 +1,23 @@
 import { dopingLines, regions } from '../charts/defs';
 import type { Series, Spec } from '../charts/plot';
 import type { DeviceParams } from '../physics/params';
-import type { PointResult, SweepRow } from '../solver/jobs';
+import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
 import type { CmpGroup } from './items';
 /** 一項比較結果；順序決定顏色 */
-export interface CmpRow { id: string; name: string; p: DeviceParams; color: string; pt: PointResult | null; g: SweepRow[] | null }
+export interface CmpRow { id: string; name: string; p: DeviceParams; color: string; pt: PointResult | null; g: SweepRow[] | null; /** V_BE 固定為 operating point 的 output curve */ o?: OutCurve | null }
 export const CMP_COL = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--x1)'];
 /** 顏色跟著項目：留下的項目不換色，新項目取第一個沒用到的顏色 */
 export function colors(ids: string[], old: ReadonlyMap<string, string>): string[] {
   const used = new Set(ids.map((k) => old.get(k)).filter(Boolean)), free = CMP_COL.filter((c) => !used.has(c)); return ids.map((k) => old.get(k) ?? free.shift()!);
 }
 export const POS = [['ge', 'Ge profile'], ['dop', 'Doping'], ['band', 'Band diagram'], ['np', 'n／p'], ['field', 'E-field']] as const;
-export const EL = [['gummel', 'Gummel'], ['beta', 'β'], ['ft', 'f_T'], ['fmax', 'f_max'], ['tj', 'T_j']] as const;
+export const EL = [['gummel', 'Gummel'], ['beta', 'β'], ['out', 'Output'], ['tj', 'T_j'], ['ft', 'f_T'], ['fmax', 'f_max'], ['cap', 'Capacitance'], ['tau', 'τ_EC']] as const;
 export type PosK = (typeof POS)[number][0]; export type ElK = (typeof EL)[number][0];
+/** 比較頁的分類；每類左右各一張圖，列表只有表格 */
+export const CATS = [['dop', 'Doping profile'], ['dc', 'DC'], ['ac', 'AC'], ['list', '列表']] as const;
+export type Cat = (typeof CATS)[number][0];
+export const SLOTS: Record<Exclude<Cat, 'list'>, [readonly (PosK | ElK)[], readonly (PosK | ElK)[]]> = { dop: [['dop', 'ge'], ['band', 'np', 'field']], dc: [['gummel'], ['beta', 'out', 'tj']], ac: [['ft', 'fmax'], ['cap', 'tau']] };
+export const isPos = (k: PosK | ElK): k is PosK => POS.some((v) => v[0] === k);
 /** 元件結構相同時，Ge 與 doping 圖沒有比較意義 */
 export const posList = (g: CmpGroup) => POS.filter((c) => g === 'body' || (c[0] !== 'ge' && c[0] !== 'dop'));
 /** 橫軸以 E-B junction 為 0；厚度懸殊時以最薄元件的 4 倍為限 */
@@ -42,6 +47,9 @@ export function cmpEl(k: ElK, rows: CmpRow[], vbe: number, vcb: number): Spec {
   switch (k) {
     case 'gummel': return { ...v, title: `Gummel plot（${cb}）`, yLabel: '電流（A，1 µm²）', ylog: true, note: '實線為 I_C，虛線為 I_B。', series: L.flatMap((r) => pair(r, { x: V(r), y: r.g!.map((q) => q.ic) }, { x: V(r), y: r.g!.map((q) => q.ib) }, 'I_C', 'I_B')) };
     case 'beta': return { ...i, x: [1e-5, 20], title: `β 對 I_C（${cb}）`, yLabel: 'β = I_C/I_B', ylog: true, series: ln(I, (q) => q.beta) };
+    case 'out': { const Q = rows.filter((r) => r.o); return { xLabel: 'V_CE（V）', height: 270, title: `Output curve（V_BE 固定 ${vbe.toFixed(3)} V）`, yLabel: 'I_C（mA，1 µm²）', series: Q.map((r) => one(r, { x: r.o!.pts.map((q) => q.vce), y: r.o!.pts.map((q) => q.ic * 1e3) })), note: Q.some((r) => r.o!.pts.some((q) => q.runaway)) ? '曲線中斷處為 thermal runaway。' : '沒有 avalanche breakdown。' }; }
+    case 'cap': return { ...v, title: `Input capacitance（${cb}）`, yLabel: 'C_in（fF，1 µm²）', ylog: true, series: ln(V, (q) => q.cin * 1e15), note: '含 diffusion 與 depletion 兩部分；不含 parasitic。' };
+    case 'tau': return { ...i, title: `Total delay τ_EC 對 I_C（${cb}）`, yLabel: 'τ_EC（ps）', ylog: true, series: ln(I, (q) => (q.tau.length ? q.tau.reduce((a, b) => a + b, 0) * 1e12 : NaN)), note: '各段 delay 的數值在「列表」。' };
     case 'ft': return { ...i, title: `1D intrinsic f_T 對 I_C（${cb}）`, yLabel: 'f_T（GHz）', series: ln(I, (q) => q.fT / 1e9), note: 'Quasi-static，不含 parasitic RC、base resistance 與 2D 效應，不能預測實際製程。' };
     case 'fmax': return { ...i, title: `f_max 對 I_C（${cb}）`, yLabel: 'f_max（GHz）', series: ln(I, (q) => (q.hf?.fmax ?? NaN) / 1e9), note: '含 parasitic 教學假設值，非量測值；各元件使用同一組假設。' };
     case 'tj': return { ...v, title: `Junction temperature T_j（${cb}）`, yLabel: 'T_j（K）', y: L.every((r) => r.g!.every((q) => !(q.tj > 301))) ? [295, 310] : undefined, series: ln(V, (q) => q.tj), note: L.some((r) => r.p.selfHeat) ? '曲線中斷處為 thermal runaway。' : '沒有任何一項開啟 self-heating，全部固定 300 K。' };

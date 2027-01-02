@@ -48,7 +48,7 @@ export const LESSONS: Lesson[] = [
     plain: 'β 太大並非目的。設計上會把多出來的 β「換」成更高的 base doping，得到低 base resistance，這正是第 5 步做不到的事。',
     analogy: '熱傳：入口溫度 T(0) 被抬高，同一塊板的熱流就變大；熱損失（I_B）不變，效率（β）提高。',
     limit: '不成立處：這裡抬高的是 equilibrium 濃度 ni²，不是外加「溫度」；代價是 strain，Ge 太多或太厚會 relaxation。',
-    task: '到「比較」分頁看 I_C 與 I_B 的倍率：哪一個變了？再把 base doping 提到 2e19，看 β 是否仍高於 Si。', acts: [{ label: 'SiGe 對 Si', preset: 'A', ref: 'si', compare: true, bias: { vbe: 0.65, vce: 1.65 }, el: 'gummel', pos: 'band' }, { label: 'SiGe base 2e19 對 Si base 5e18', preset: 'A', p: { NbE: 2e19, NbC: 2e19 }, ref: { preset: 'B', p: {}, name: 'Si，base 5e18' }, compare: true, bias: { vbe: 0.65, vce: 1.65 }, el: 'beta' }] },
+    task: '到「比較」分頁的「列表」看 I_C 與 I_B 的倍率：哪一個變了？再把 base doping 提到 2e19，看 β 是否仍高於 Si。', acts: [{ label: 'SiGe 對 Si', preset: 'A', ref: 'si', compare: true, bias: { vbe: 0.65, vce: 1.65 }, el: 'gummel', pos: 'band' }, { label: 'SiGe base 2e19 對 Si base 5e18', preset: 'A', p: { NbE: 2e19, NbC: 2e19 }, ref: { preset: 'B', p: {}, name: 'Si，base 5e18' }, compare: true, bias: { vbe: 0.65, vce: 1.65 }, el: 'beta' }] },
   { title: 'Ge grading：quasi-electric field',
     core: 'Ge 往 collector 增加，conduction band 隨之向下傾斜，等效 electric field 推著 electron 前進；純 diffusion 變成 drift + diffusion，τ_B 下降、f_T 上升。',
     tex: [r`\mathcal{E}_{\mathrm{quasi}} \approx \frac{\Delta E_{g}(W_B)-\Delta E_{g}(0)}{q\,W_B}`, r`\frac{\tau_{B,\mathrm{SiGe}}}{\tau_{B,\mathrm{Si}}} = \frac{2}{u}\left[1-\frac{1-e^{-u}}{u}\right]`, r`f_T = \frac{1}{2\pi\,\tau_{EC}},\qquad \tau_{EC} = \frac{\Delta Q}{\Delta I_C}`],

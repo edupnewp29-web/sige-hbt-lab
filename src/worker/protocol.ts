@@ -5,9 +5,9 @@ import type { Check } from '../solver/validation';
 export type Channel = 'point' | 'gummel' | 'output' | 'cmp' | 'validate' | 'ckt' | 'nb' | 'kirk';
 export type Req = { id: number; ch: Channel } & (
   | { ch: 'point'; p: DeviceParams; ref: DeviceParams; bias: Bias }
-  | { ch: 'gummel'; p: DeviceParams; ref: DeviceParams; vcb: number }
-  | { ch: 'output'; p: DeviceParams; ref: DeviceParams; bias: Bias; mode: 'vbe' | 'ib' }
-  | { ch: 'cmp'; ps: DeviceParams[]; bias: Bias; vcb: number }
+  | { ch: 'gummel'; p: DeviceParams; ref: DeviceParams; vcb: number; range: [number, number] }
+  | { ch: 'output'; p: DeviceParams; ref: DeviceParams; bias: Bias; mode: 'vbe' | 'ib'; vceMax: number; dvbe: number }
+  | { ch: 'cmp'; ps: DeviceParams[]; bias: Bias; vcb: number; range: [number, number]; vceMax: number }
   | { ch: 'ckt'; p: DeviceParams; bias: Bias; ic?: number }
   | { ch: 'nb'; p: DeviceParams; bias: Bias; ic: number; factors: number[] }
   | { ch: 'kirk'; p: DeviceParams; vcb: number }
@@ -16,7 +16,7 @@ export type Res = { id: number; ch: Channel; done: boolean; error?: string; prog
   point?: { dev: PointResult; ref: PointResult };
   gummel?: { dev: SweepRow[]; ref: SweepRow[] };
   output?: { dev: OutCurve[]; ref: OutCurve[] };
-  /** 比較頁：與 ps 同順序，尚未算完的項目為 null */ cmp?: { pt: PointResult[]; g: (SweepRow[] | null)[] };
+  /** 比較頁：與 ps 同順序，尚未算完的項目為 null */ cmp?: { pt: PointResult[]; g: (SweepRow[] | null)[]; o: (OutCurve | null)[] };
   ckt?: Intrinsic; nb?: { NbE: number; NbC: number; r: Intrinsic }[]; kirk?: { ic: number; fT: number }[];
   validate?: { title: string; checks: Check[] }[];
 };

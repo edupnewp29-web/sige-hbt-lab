@@ -4,7 +4,7 @@ import { BODY_KEYS, cmpItems, defaultCmp, fromRef, GE_ITEMS, MAX_CMP, MODEL_KEYS
 import { LESSONS } from '../src/content/lessons';
 import { QAS } from '../src/content/qa';
 import { BASELINES, DEFAULT_BIAS, noGe, PRESETS, type DeviceParams, type PresetKey } from '../src/physics/params';
-import { gummelSweep, solvePoint } from '../src/solver/jobs';
+import { gummelSweep, outputSweep, solvePoint } from '../src/solver/jobs';
 
 const look = (k: string) => (Object.hasOwn(PRESETS, k) ? { name: k, p: PRESETS[k as PresetKey] } : null), P = PRESETS.IHP;
 const diff = (a: DeviceParams, b: DeviceParams) => (Object.keys(a) as (keyof DeviceParams)[]).filter((k) => a[k] !== b[k]);
@@ -40,7 +40,7 @@ test('教學與提問的對照都能完整帶到比較頁，兩邊參數與原�
   expect(n).toBeGreaterThan(20);
 });
 test('比較圖：曲線以 E-B junction 對齊，一項一個圖例，資料與求解結果相同', () => {
-  const it = cmpItems(defaultCmp(), P, 'IHP', look), rows: CmpRow[] = it.map((v, i) => ({ ...v, color: CMP_COL[i], pt: solvePoint(v.p, DEFAULT_BIAS, true), g: [...gummelSweep(v.p, 0.4, 0.8, 0.86, 0.02, true)] }));
+  const it = cmpItems(defaultCmp(), P, 'IHP', look), rows: CmpRow[] = it.map((v, i) => ({ ...v, color: CMP_COL[i], pt: solvePoint(v.p, DEFAULT_BIAS, true), g: [...gummelSweep(v.p, 0.4, 0.8, 0.86, 0.02, true)], o: [...outputSweep(v.p, DEFAULT_BIAS, 'vbe', 3, undefined, true)][0] }));
   for (const [k] of posList('body')) { const s = cmpPos(k, rows, rows[0], false); expect(s.series.filter((q) => q.name).map((q) => q.name)).toEqual(['IHP', 'GF', 'IFX']); expect(new Set(s.series.map((q) => q.color)).size).toBe(3); }
   const b = cmpPos('band', rows, rows[0], false); expect(b.series[2].y).toBe(rows[1].pt!.profile.Ec); expect(b.series[2].x[0]).toBe(-PRESETS.GF.We);
   for (const [k] of EL) expect(cmpEl(k, rows, 0.85, 0.4).series.filter((q) => q.name)).toHaveLength(3);

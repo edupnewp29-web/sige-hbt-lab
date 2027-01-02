@@ -3,11 +3,17 @@ import { COEF } from './constants';
 /** Ge fraction 的介面上限；超過 GE_TRUST 屬外插範圍，介面會標示「只看趨勢」（兩者皆為本專案設定，非物理極限） */
 export const GE_MAX = 0.4, GE_TRUST = 0.25;
 export type GeShape = 'box' | 'triangular' | 'trapezoidal' | 'retrograde' | 'none';
+/** base 的 boron 剖面：log = 由 NbE 到 NbC 的 log-linear（含 uniform）；其餘由 peak、位置、FWHM 決定 */
+export type NbShape = 'log' | 'gauss' | 'tri' | 'trap';
+/** nbShape 為 log 時，其餘三個欄位沒有作用，固定為這組值 */
+export const NB0 = { nbShape: 'log' as NbShape, nbPk: 1e19, nbPos: 0.5, nbW: 0.5 };
 /** 長度 nm、濃度 cm⁻³、Ge 為 fraction（0–GE_MAX） */
 export interface DeviceParams {
   Ne: number; We: number;
   /** base doping：emitter 側與 collector 側；兩者相等即 uniform，否則 log-linear 漸變 */
   NbE: number; NbC: number; Wb: number;
+  /** nbPk：peak 濃度；nbPos：peak 位置，nbW：FWHM，兩者都是占 Wb 的比例，位置由 E-B junction 起算 */
+  nbShape: NbShape; nbPk: number; nbPos: number; nbW: number;
   Nc: number; Wc: number;
   Nsub: number; Wsub: number;
   geShape: GeShape;
@@ -28,7 +34,7 @@ export interface Bias { vbe: number; vce: number }
 
 /** 預設元件：IHP 先進 SiGe HBT 的實測剖面換算；逐項來源與推估見 src/content/ihp.ts */
 export const PRESET_IHP: DeviceParams = {
-  Ne: 2e19, We: 100, NbE: 6.4e19, NbC: 6.4e19, Wb: 9, Nc: 1e18, Wc: 16, Nsub: 1.3e19, Wsub: 80,
+  Ne: 2e19, We: 100, NbE: 6.4e19, NbC: 6.4e19, ...NB0, Wb: 9, Nc: 1e18, Wc: 16, Nsub: 1.3e19, Wsub: 80,
   geShape: 'trapezoidal', geE: 0.22, geC: 0.28, geRamp: 4, geOffE: 2, geOffC: 1,
   tau: COEF.tau.value, bgn: true, vsat: true, geMob: false, geDos: false, geEps: false,
   dEg: COEF.dEg.value, evRatio: COEF.evRatio.value, selfHeat: false, rth: COEF.rth.value,
@@ -44,7 +50,7 @@ export const PRESET_IFX: DeviceParams = {
   geE: 0.22, geC: 0.23, geRamp: 10, geOffE: 7, geOffC: 0,
 };
 export const PRESET_A: DeviceParams = {
-  Ne: 5e19, We: 100, NbE: 5e18, NbC: 5e18, Wb: 40, Nc: 1e17, Wc: 300, Nsub: 1e19, Wsub: 100,
+  Ne: 5e19, We: 100, NbE: 5e18, NbC: 5e18, ...NB0, Wb: 40, Nc: 1e17, Wc: 300, Nsub: 1e19, Wsub: 100,
   geShape: 'trapezoidal', geE: 0.05, geC: 0.15, geRamp: 5, geOffE: 0, geOffC: 0,
   tau: COEF.tau.value, bgn: true, vsat: false, geMob: false, geDos: false, geEps: false,
   dEg: COEF.dEg.value, evRatio: COEF.evRatio.value, selfHeat: false, rth: COEF.rth.value,

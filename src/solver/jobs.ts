@@ -1,4 +1,5 @@
 import type { Bias, DeviceParams } from '../physics/params';
+import { DEFAULT_SWEEP, vbeGrid, vceGrid } from '../physics/sweep';
 import { Device, type State } from './device';
 import { highFreq, type HF } from '../circuit/fromSolver';
 import { ibParts, pointMetrics, smallSignal, type PointMetrics } from './extract';
@@ -60,10 +61,9 @@ export function solvePoint(p: DeviceParams, b: Bias, ac = false): PointResult {
     profile: { x: d.x, ge: d.ge, dop: d.dop, nie: d.nie, ...bd, n, p: h, xm, Ees, Eqn, jn, jp, srh, aug, dn: ss?.ok ? ss.regional.dn : zero, dp: ss?.ok ? ss.regional.dp : zero, depE: [d.x[e0], m.nb.xE], depC: [m.nb.xC, d.x[c1]] } };
 }
 /** V_CB 固定的 Gummel sweep；generator 讓 worker 可在每點之間檢查是否已過期 */
-export function* gummelSweep(p: DeviceParams, vcb: number, v0?: number, v1 = 1.0, dv = 0.02, ac = false): Generator<SweepRow> {
+export function* gummelSweep(p: DeviceParams, vcb: number, v0?: number, v1 = 1.0, dv = 0.02, ac = false, range?: [number, number]): Generator<SweepRow> {
   const c0 = dev(p).d; let o: Op = { d: c0, s: c0.equilibrium(), ok: true }, runaway = false;
-  // 預設：低電流區較疏、f_T peak 與 Kirk 區（> 0.7 V）加密
-  const vs = v0 === undefined ? Array.from({ length: 41 }, (_, k) => (k < 10 ? 0.3 + k * 0.04 : 0.7 + (k - 10) * 0.01)) : Array.from({ length: Math.round((v1 - v0) / dv) + 1 }, (_, k) => v0 + k * dv);
+  const vs = v0 === undefined ? vbeGrid(...(range ?? [])) : Array.from({ length: Math.round((v1 - v0) / dv) + 1 }, (_, k) => v0 + k * dv);
   for (const v of vs) {
     // 一旦熱失控，更高的 V_BE 不再計算
     const b = { vbe: v, vce: v + vcb }; let r: Op | null = null;
@@ -91,11 +91,11 @@ function atIb(d: Device, r: State, tgt: number, tol: number): State {
   return Math.abs(e) < 1e-3 ? r : { ...r, converged: false };
 }
 /** output curve：mode 'vbe' 固定 V_BE；'ib' 固定 I_B。I_B 的目標值一律取 300 K 的解，使自發熱開與關可在相同 I_B 下比較 */
-export function* outputSweep(p: DeviceParams, b: Bias, mode: 'vbe' | 'ib'): Generator<OutCurve> {
+export function* outputSweep(p: DeviceParams, b: Bias, mode: 'vbe' | 'ib', vceMax?: number, dvbe = DEFAULT_SWEEP.dvbe, single = false): Generator<OutCurve> {
   const { d } = dev(p), ref = d.solve({ vbe: b.vbe, vce: 1 });
   if (!ref.converged) return;
-  const ib0 = d.currents(ref).ib, vces = Array.from({ length: 25 }, (_, i) => (i < 13 ? i * 0.05 : 0.6 + (i - 12) * 0.2));
-  const ks = mode === 'vbe' ? [-0.03, -0.015, 0, 0.015, 0.03] : [0.25, 0.5, 1, 1.5, 2];
+  const ib0 = d.currents(ref).ib, vces = vceGrid(vceMax);
+  const ks = single ? [mode === 'vbe' ? 0 : 1] : mode === 'vbe' ? [-2 * dvbe, -dvbe, 0, dvbe, 2 * dvbe] : [0.25, 0.5, 1, 1.5, 2];
   for (const k of ks) {
     const vb = mode === 'vbe' ? Math.max(0, b.vbe + k) : b.vbe + d.Vt * Math.log(k), tgt = ib0 * k, pts: OutCurve['pts'] = [];
     const s0 = d.solve({ vbe: vb, vce: 1 }, ref); let o: Op = { d, s: s0, ok: s0.converged };

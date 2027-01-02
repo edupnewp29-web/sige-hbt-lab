@@ -50,6 +50,13 @@
 - 疊圖：`catalog`／`compose`（`src/charts/defs.ts`）把其他圖的系列併入目前的 `Spec`；單位由 `yLabel` 括號內文字與 log/linear 判斷。位置圖彼此可疊，電性圖除 output 外彼此可疊（`ElCtx.axis` 換成目前圖的橫軸）。
 - 選擇存在 localStorage（`hbtlab.picks`），「重設」清除。疊加項目用獨立的五色（`--x1`～`--x5`）。
 
+## v1.20.0（2027-01-02，只在本機，未推送）
+- Boron 形狀：`nbShape`、`nbPk`、`nbPos`、`nbW` 四個欄位；定義在 `src/physics/material.ts` 的 `baseDoping`，換算與提示在 `src/physics/base.ts`。v1.19.0 以前的設計沒有這四個欄位，讀取時視為 log-linear，結果不變。
+- Mesh 在 boron 的 peak 與轉折處加密，base contact 放在 peak；neutral base 另要求淨電荷小於 Na/2（只用於 peak 形狀）。六個 preset 與 log-linear 漸變 base 的結果在改動前後逐位元相同。
+- Sweep 條件在 `src/physics/sweep.ts`；預設值與 v1.19.0 相同。教學與提問按鈕會把 sweep 還原為預設，因為文中數字以此為條件。
+- 比較頁分四類（`CATS`、`SLOTS`），新增 Output（V_BE 固定為 operating point）、capacitance、τ_EC 與六種 boron 形狀；非均勻 base 時低注入解析式標示不適用。
+- 頁尾順序：係數與來源、業界元件、沒有加入的公司、版本紀錄。
+
 ## v1.19.0（2027-01-02，只在本機，未推送）
 - 比較頁重做：`src/compare/items.ts`（選項、只換 device body 或只改一項 parameter／model、儲存與檢查）、`src/compare/charts.ts`（以 E-B junction 對齊的多項比較圖）、`src/ui/compare.ts`（畫面）。worker 的 `variants` 改為 `cmp`，一次算最多 6 項；進入比較頁才計算。
 - 選擇存在 localStorage（`hbtlab.cmp`）。教學與提問的對照由 `fromRef` 轉成比較頁的選項，測試逐一確認兩邊參數不變。

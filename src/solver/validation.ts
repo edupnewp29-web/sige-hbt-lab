@@ -1,3 +1,4 @@
+import { baseDose, BORON, toBoron } from '../physics/base';
 import { Vt, ni0 } from '../physics/constants';
 import { power, solveAt, solveOp, T_AMB, T_MAX, type Op } from './thermal';
 import { PRESET_A, PRESET_B, PRESET_C, PRESET_GF, PRESET_IFX, PRESET_IHP, type DeviceParams } from '../physics/params';
@@ -125,6 +126,10 @@ export const VALIDATIONS: { id: string; title: string; run: Fn }[] = [
     // 解析積分假設低電場 mobility，因此比對時關閉 velocity saturation（業界 preset 原本開啟）
     const p = { ...p0, vsat: false }, d = new Device(p), s = d.solve({ vbe: 0.6, vce: 1.6 }), ic = d.currents(s).ic, k = kroemerIc(d, s);
     return { id: `kro-${n}`, group: (n === 'C' ? '交叉檢查' : 'SiGe 對 Si') as Check['group'], name: `I_C 對 Moll–Ross／Kroemer 積分（${n}，V_BE 0.6 V${p0.vsat ? '，比對時關閉 vsat' : ''}）`, value: `${e(ic)} A`, target: `${e(k)} A（誤差 < 15%）`, error: pct(rel(ic, k)), pass: rel(ic, k) < 0.15 };
+  }) },
+  { id: 'boron', title: 'Boron 形狀', run: () => BORON.filter((b) => b[0] !== 'uniform').map(([k, n]): Check => {
+    const p = toBoron(PRESET_A, k, 'dose'), d = new Device(p), s = d.solve({ vbe: 0.6, vce: 1.6 }), ic = d.currents(s).ic, kr = kroemerIc(d, s), dd = rel(baseDose(p), baseDose(PRESET_A));
+    return { id: `nb-${k}`, group: '交叉檢查', name: `Boron ${n}（A，總劑量相同）：I_C 對 Moll–Ross／Kroemer 積分，積分使用實際剖面`, value: `${e(ic)} A`, target: `${e(kr)} A（誤差 < 15%）；劑量差 < 0.01%`, error: pct(rel(ic, kr), 2), pass: s.converged && rel(ic, kr) < 0.15 && dd < 1e-4 };
   }) },
   { id: 'taub', title: 'τ_B 絕對值', run: () => [['B', PRESET_B], ['C', PRESET_C]].map(([n, p]) => {
     const d = new Device(p as DeviceParams), s = d.solve({ vbe: 0.6, vce: 1.6 }), nb = neutralBase(d, s), t = baseTransit(d, s, nb), a = (nb.W * 1e-7) ** 2 / (2 * d.mun[d.iB] * Vt);

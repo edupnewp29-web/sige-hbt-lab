@@ -1,4 +1,4 @@
-import { gummelSweep, outputSweep, solvePoint, type SweepRow } from '../solver/jobs';
+import { gummelSweep, outputSweep, solvePoint, type OutCurve, type SweepRow } from '../solver/jobs';
 import { solveFor } from '../circuit/fromSolver';
 import { VALIDATIONS } from '../solver/validation';
 import type { Channel, Req, Res } from './protocol';
@@ -50,28 +50,30 @@ async function run(r: Req) {
     case 'point': doPoint(r); return;
     case 'gummel': {
       const out = { dev: [], ref: [] } as NonNullable<Res['gummel']>;
-      if (!(await drain(r, gummelSweep(r.p, r.vcb, undefined, undefined, undefined, true), (v) => out.dev.push(v)))) return;
+      if (!(await drain(r, gummelSweep(r.p, r.vcb, undefined, undefined, undefined, true, r.range), (v) => out.dev.push(v)))) return;
       post({ id: r.id, ch: r.ch, done: false, gummel: out });
-      if (!(await drain(r, gummelSweep(r.ref, r.vcb, undefined, undefined, undefined, true), (v) => out.ref.push(v)))) return;
+      if (!(await drain(r, gummelSweep(r.ref, r.vcb, undefined, undefined, undefined, true, r.range), (v) => out.ref.push(v)))) return;
       post({ id: r.id, ch: r.ch, done: true, gummel: out }); return;
     }
     case 'output': {
       const out = { dev: [], ref: [] } as NonNullable<Res['output']>;
-      if (!(await drain(r, outputSweep(r.p, r.bias, r.mode), (v) => out.dev.push(v)))) return;
-      if (!(await drain(r, outputSweep(r.ref, r.bias, r.mode), (v) => out.ref.push(v)))) return;
+      if (!(await drain(r, outputSweep(r.p, r.bias, r.mode, r.vceMax, r.dvbe), (v) => out.dev.push(v)))) return;
+      if (!(await drain(r, outputSweep(r.ref, r.bias, r.mode, r.vceMax, r.dvbe), (v) => out.ref.push(v)))) return;
       post({ id: r.id, ch: r.ch, done: true, output: out }); return;
     }
     case 'cmp': {
-      const out: NonNullable<Res['cmp']> = { pt: [], g: r.ps.map(() => null) };
+      const out: NonNullable<Res['cmp']> = { pt: [], g: r.ps.map(() => null), o: r.ps.map(() => null) };
       for (const p of r.ps) { out.pt.push(solvePoint(p, r.bias, true)); await tick(); if (stale(r)) return; urgent(); }
       post({ id: r.id, ch: r.ch, done: false, cmp: out });
-      for (const [i, p] of r.ps.entries()) { const g: SweepRow[] = []; if (!(await drain(r, gummelSweep(p, r.vcb, undefined, undefined, undefined, true), (v) => g.push(v)))) return; out.g[i] = g; post({ id: r.id, ch: r.ch, done: out.g.every(Boolean), cmp: out }); }
+      for (const [i, p] of r.ps.entries()) { const g: SweepRow[] = []; if (!(await drain(r, gummelSweep(p, r.vcb, undefined, undefined, undefined, true, r.range), (v) => g.push(v)))) return; out.g[i] = g; post({ id: r.id, ch: r.ch, done: false, cmp: out }); }
+      for (const [i, p] of r.ps.entries()) { let c: OutCurve | null = null; if (!(await drain(r, outputSweep(p, r.bias, 'vbe', r.vceMax, undefined, true), (v) => (c = v)))) return; out.o[i] = c; }
+      post({ id: r.id, ch: r.ch, done: true, cmp: out });
       return;
     }
     case 'ckt': post({ id: r.id, ch: r.ch, done: true, ckt: solveFor(r.p, r.bias, r.ic) }); return;
     case 'nb': {
       const out: NonNullable<Res['nb']> = [];
-      for (const k of r.factors) { const f = (v: number) => Math.max(1e16, Math.min(1e20, v * k)), p = { ...r.p, NbE: f(r.p.NbE), NbC: f(r.p.NbC) }; out.push({ NbE: p.NbE, NbC: p.NbC, r: solveFor(p, r.bias, r.ic) }); await tick(); if (stale(r)) return; urgent(); }
+      for (const k of r.factors) { const f = (v: number) => Math.max(1e16, Math.min(3e20, v * k)), p = { ...r.p, NbE: f(r.p.NbE), NbC: f(r.p.NbC), ...(r.p.nbShape === 'log' ? {} : { nbPk: f(r.p.nbPk) }) }; out.push({ NbE: p.NbE, NbC: p.NbC, r: solveFor(p, r.bias, r.ic) }); await tick(); if (stale(r)) return; urgent(); }
       post({ id: r.id, ch: r.ch, done: true, nb: out }); return;
     }
     case 'kirk': { const out: { ic: number; fT: number }[] = []; if (!(await drain(r, gummelSweep({ ...r.p, selfHeat: false }, r.vcb), (v) => { if (v.ok) out.push({ ic: v.ic, fT: v.fT }); }))) return; post({ id: r.id, ch: r.ch, done: true, kirk: out }); return; }

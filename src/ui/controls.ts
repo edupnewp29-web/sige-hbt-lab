@@ -16,8 +16,8 @@ export class Controls {
     return h('label', { class: 'row' }, h('span', { class: 'nm' }, rich(name)), h('span', { class: 'val' }, n, h('em', {}, unit)), r);
   }
   check(k: Flag, name: string) { const c = h('input', { type: 'checkbox', onchange: () => this.on({ [k]: c.checked }) }); this.chk.set(k, c); return h('label', { class: 'chk' }, c, name); }
-  set(p: DeviceParams, b?: Bias) {
-    const v: Record<string, number> = { ...(p as unknown as Record<string, number>), ...b, geE: p.geE * 100, geC: p.geC * 100 };
+  set(p: DeviceParams, b?: Bias, more?: Record<string, number>) {
+    const v: Record<string, number> = { ...(p as unknown as Record<string, number>), ...b, ...more, geE: p.geE * 100, geC: p.geC * 100, nbPos: p.nbPos * 100, nbW: p.nbW * 100 };
     for (const [k, c] of this.ctl) c(v[k]); for (const [k, c] of this.chk) c.checked = p[k];
   }
 }

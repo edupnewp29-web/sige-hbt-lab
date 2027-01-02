@@ -1,18 +1,21 @@
 import type { DeviceParams } from '../physics/params';
-import { geKnots, junctions } from '../physics/material';
+import { baseKnots, geKnots, junctions } from '../physics/material';
 
 export interface Mesh { x: Float64Array; iBase: number }
 /** 在 junction、Ge ramp、contact 附近加密的非均勻網格（nm）。refine=2 時每格對半切。 */
 export function buildMesh(p: DeviceParams, refine = 1, x0Base?: number): Mesh {
   const { je, jc, sub, L } = junctions(p);
-  const mid = x0Base ?? (je + jc) / 2;
+  // base contact 放在 boron peak，避免落在耗盡的低濃度區
+  const nb = p.nbShape !== 'log', mid = x0Base ?? (nb ? je + p.nbPos * p.Wb : (je + jc) / 2);
   // [位置, 最小間距, 網格成長率]
   const foc: [number, number, number][] = [
     [0, 0.8, 0.12], [je, 0.12, 0.07], [jc, 0.3, 0.07], [sub, 1, 0.1], [L, 2, 0.15],
   ];
   const fixed = [0, je, mid, jc, sub, L];
   if (p.geE > 0 || p.geC > 0) for (const [k] of geKnots(p)) { foc.push([k, 0.25, 0.08]); fixed.push(k); }
-  const hmax = (x: number) => (x > je && x < jc ? Math.max(0.6, p.Wb / 80) : Math.max(4, L / 120));
+  if (nb) for (const k of baseKnots(p)) { foc.push([k, Math.min(0.25, (p.nbW * p.Wb) / 40), 0.08]); if (k !== mid) fixed.push(k); }
+  const hb = nb ? Math.min(Math.max(0.6, p.Wb / 80), (p.nbW * p.Wb) / 25) : Math.max(0.6, p.Wb / 80);
+  const hmax = (x: number) => (x > je && x < jc ? hb : Math.max(4, L / 120));
   const h = (x: number) => { let m = hmax(x); for (const [c, h0, g] of foc) m = Math.min(m, h0 + g * Math.abs(x - c)); return m; };
   const pts = [...new Set(fixed)].sort((a, b) => a - b).filter((v, i, a) => i === 0 || v - a[i - 1] > 0.05);
   const xs: number[] = [pts[0]];
