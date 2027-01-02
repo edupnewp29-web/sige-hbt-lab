@@ -33,14 +33,14 @@ export class DesignPanel {
     this.dlg.addEventListener('click', (e) => { if (e.target === this.dlg) this.dlg.close(); });
   }
   /** 開啟設定畫面的按鈕；strain 可能鬆弛時加上警告 */
-  button(label: string) { const b = h('button', { class: 'mini set-b', 'aria-haspopup': 'dialog', onclick: () => this.open() }, label); this.btns.push([b, label]); return b; }
-  private btns: [HTMLButtonElement, string][] = [];
+  button(label: string) { const now = h('span'), b = h('button', { class: 'set-b', 'aria-haspopup': 'dialog', onclick: () => this.open() }, h('b', {}, label), now); this.btns.push([b, now]); return b; }
+  private btns: [HTMLButtonElement, HTMLElement][] = [];
   private open() { if (!this.dlg.isConnected) document.body.append(this.dlg); this.dlg.showModal(); this.show(this.sel); this.dlg.querySelector('.dsg-b')!.scrollTop = 0; }
   private show(r: Region) { this.sel = r; for (const k of ORDER) { this.sec[k].hidden = k !== r; this.btn[k].className = k === r ? 'on' : ''; this.btn[k].setAttribute('aria-selected', String(k === r)); } this.draw(); }
   private draw() { if (this.cur && this.dlg.open) this.plot.set(bodySpec(this.cur, this.sel)); }
-  set(p: DeviceParams, preset: string) {
+  set(p: DeviceParams, preset: string, name: string) {
     this.cur = p; this.ctl.set(p); this.ge.set(p); const s = strainCheck(p), pc = (x: number) => `${(x * 100).toFixed(1)}%`;
-    const warn = s.level === 'relax'; for (const [b, t] of this.btns) { b.textContent = `${t}${warn ? ' ⚠' : ''}`; b.title = warn ? '可能發生 strain relaxation，見 Base 設定' : '設定各區域的 geometry 與 content'; }
+    const warn = s.level === 'relax'; for (const [b, now] of this.btns) { now.textContent = `${name}${warn ? ' ⚠' : ''}`; b.title = warn ? '可能發生 strain relaxation，見 Base 設定' : '設定各區域的 geometry 與 content'; }
     const btns = (l: readonly (readonly [PresetKey, string])[]) => h('div', { class: 'preset' }, ...l.map(([k, n]) => h('button', { class: preset === k ? 'on' : '', 'aria-pressed': String(preset === k), onclick: () => this.onPreset(k) }, h('b', {}, k), n)));
     this.pre.replaceChildren(h('div', { class: 'pre-h' }, '業界（由公開文獻換算）'), btns(INDUSTRY.map((k) => [k, SOURCES[k].label] as const)), h('div', { class: 'pre-h' }, '教學'), btns([['A', '教學 SiGe HBT'], ['B', 'Si BJT 對照'], ['C', '傳統 Si BJT']]));
     this.note.hidden = !isIndustry(preset); if (isIndustry(preset)) this.note.textContent = `${SOURCES[preset].note}來源見頁尾。`;

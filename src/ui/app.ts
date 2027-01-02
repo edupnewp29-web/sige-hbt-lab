@@ -19,7 +19,8 @@ import { resume, updateNotice } from './update';
 import { merge, oneOf, parse, within } from '../update/keep';
 import { checkParams, cleanName } from '../content/designs';
 import { CircuitView } from './circuit';
-import { CompareView, QaView, TeachView, ValidateView } from './modes';
+import { CompareView } from './compare';
+import { QaView, TeachView, ValidateView } from './modes';
 import { vsatRatio } from '../solver/extract';
 import { Panel } from './panel';
 import { DesignBox, DesignStore, DeviceSelect, lookup } from './devices';
@@ -45,7 +46,7 @@ export class App {
   private p: DeviceParams = { ...PRESETS[DEFAULT_PRESET] }; private bias: Bias = { ...DEFAULT_BIAS }; private preset: string = DEFAULT_PRESET;
   /** 對照元件代號：si、cold、preset、d:<id>、custom（教學、提問與釘選自訂，參數在 refP） */
   private refSel = 'si'; private refP: DeviceParams | null = null; private refName = 'Si BJT'; private designs = new DesignStore();
-  private curPick = new DeviceSelect('目前元件', this.designs, (k) => this.load(k)); private curPick2 = new DeviceSelect('目前元件', this.designs, (k) => this.load(k)); private refPick = new DeviceSelect('對照元件', this.designs, (k) => this.setRef(k)); private refPick2 = new DeviceSelect('對照元件', this.designs, (k) => this.setRef(k)); private boxes = [0, 1].map(() => new DesignBox(this.designs, () => this.p, (k) => this.load(k))); private srcNote = h('p', { class: 'hint' });
+  private curPick2 = new DeviceSelect('目前元件', this.designs, (k) => this.load(k)); private refPick2 = new DeviceSelect('對照元件', this.designs, (k) => this.setRef(k)); private box = new DesignBox(this.designs, () => this.p, (k) => this.load(k));
   private mode: Mode = 'explore'; private pos: PosKey = 'band'; private el: ElKey = 'gummel'; private zoom: 'base' | 'all' = 'base'; private out: 'vbe' | 'ib' = 'vbe'; private norm = false; private overlay = true;
   private pt: { dev: PointResult; ref: PointResult } | null = null; private g: { dev: SweepRow[]; ref: SweepRow[] } | null = null; private o: { dev: OutCurve[]; ref: OutCurve[] } | null = null;
   private solver = new SolverClient((m) => this.setStatus('bad', `求解器錯誤：${m}`));
@@ -61,24 +62,22 @@ export class App {
     const top = h('header', { class: 'top' }, h('h1', {}, 'SiGe HBT／Si BJT 立體互動實驗室'), h('span', { class: 'ver', title: '版本紀錄在頁尾' }, `v${VERSION}（${VERSION_DATE}）`), this.status, updateNotice(() => JSON.stringify(this.dump()), upd),
       h('div', { class: 'tools' }, h('button', { title: '縮小字體', 'aria-label': '縮小字體', onclick: () => this.font(this.fs - 0.1) }, 'A−'), h('button', { title: '放大字體', 'aria-label': '放大字體', onclick: () => this.font(this.fs + 0.1) }, 'A+'), h('button', { onclick: () => this.theme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }, '深／淺色'), h('button', { onclick: () => this.panels.forEach((x) => x.reset()) }, '重設版面'), pageButton(), this.csvBtn, h('button', { title: '元件、bias、對照元件與所有圖都回到預設；「我的設計」會保留', onclick: () => this.reset() }, '全部重設')));
     this.params = new ParamPanel((d) => this.set({ p: d }), (b) => this.set({ bias: b }));
-    this.design = new DesignPanel((d) => this.set({ p: d }), (k) => this.applyPreset(k), h('div', {}, h('div', { class: 'pre-h' }, '我的設計'), this.boxes[0].el)); this.bodyBtn = this.design.button('Device body 設定');
+    this.design = new DesignPanel((d) => this.set({ p: d }), (k) => this.applyPreset(k), h('div', {}, h('div', { class: 'pre-h' }, '我的設計'), this.box.el)); this.bodyBtn = this.design.button('Device body');
     this.posPlot = new Plot((x) => this.cursor(x)); this.elPlot = new Plot();
     const sync = (me: 'dop' | 'band') => (x: number | null) => { this.plots[me === 'dop' ? 'band' : 'dop'].setCursor(x); if (this.in3d) this.cursor(x); };
     this.plots = { dop: new Plot(sync('dop'), true), band: new Plot(sync('band'), true), dc: new Plot(undefined, true), ac: new Plot(undefined, true) };
     this.bars = { dop: h('div'), band: h('div'), dc: h('div'), ac: h('div') };
-    const card = (g: Group, name: string) => { const el: HTMLElement = h('section', { class: `panel dcard dcard-${g}`, 'aria-label': name }, h('header', { class: 'd-head' }, h('h2', {}, name), this.bars[g], g === 'dop' && this.design.button('設定'), this.resetBtn(g, name), maxButton(() => el, name)), this.plots[g].el); return el; };
+    const card = (g: Group, name: string) => { const el: HTMLElement = h('section', { class: `panel dcard dcard-${g}`, 'aria-label': name }, h('header', { class: 'd-head' }, h('h2', {}, name), this.bars[g], this.resetBtn(g, name), maxButton(() => el, name)), this.plots[g].el); return el; };
     this.acCard = card('ac', EL_GROUPS.ac[0]); const dash = h('div', { class: 'dash' }, this.strip, card('dop', POS_GROUPS.dop[0]), card('band', POS_GROUPS.band[0]), card('dc', EL_GROUPS.dc[0]), this.acCard);
     try { this.picks = JSON.parse(oldKeys(store.get('picks') ?? '{}')); } catch { /* 格式錯誤時用預設 */ }
     for (const g of ['dop', 'band', 'dc', 'ac'] as const) { const p = this.plots[g]; p.tool = h('button', { class: 'mini pick-b', 'aria-haspopup': 'dialog', onclick: (e: Event) => { e.stopPropagation(); this.openMenu(this.menuG === g ? null : g); } }, '＋ 選擇項目'); p.onLegend = () => this.drawMenu(); }
     document.addEventListener('pointerdown', (e) => { const t = e.target as Element; if (this.menuG && !this.menu.contains(t) && !t.closest('.pick-b, .plot-legend')) this.openMenu(null); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.openMenu(null); });
     const run = (a: Action) => this.action(a);
-    this.cmp = new CompareView(this.solver, () => this.p, [
-      h('div', { class: 'dev-bar' }, this.curPick.el, this.refPick.el, h('button', { class: 'mini', title: '把目前參數暫存為對照，不必命名', onclick: () => this.setRef('custom', { name: '釘選元件', p: { ...this.p } }) }, '釘選目前元件為對照')), this.srcNote,
-      h('details', { class: 'd-box' }, h('summary', {}, '我的設計'), this.boxes[1].el)]);
+    this.cmp = new CompareView(this.solver, this.designs, (ok) => { if (this.mode === 'compare') this.csvBtn.disabled = !ok; });
     this.designs.onChange(() => this.syncDesigns());
     this.teach = new TeachView(run); this.qa = new QaView(run); this.val = new ValidateView(this.solver); this.ckt = new CircuitView(this.solver);
-    const left = new Panel('left', 'Bias 與 parameter'), right = new Panel('right', '圖表'); this.mp = new Panel('mode', '比較');
+    const left = new Panel('left', '設定'), right = new Panel('right', '圖表'); this.mp = new Panel('mode', '比較');
     left.body.append(this.bodyBtn, this.params.el);
     right.body.append(h('div', { class: 'slides' }, h('div', { class: 'card' }, h('div', { class: 'card-h' }, h('h3', {}, '沿位置 x'), this.resetBtn('pos', '沿位置 x')), this.posChips, this.posPlot.el), h('div', { class: 'card' }, h('div', { class: 'card-h' }, h('h3', {}, '電性'), this.resetBtn('el', '電性')), this.elChips, this.elPlot.el)));
     this.panels = [left, right, this.mp];
@@ -110,19 +109,20 @@ export class App {
   private theme(t: string) { document.documentElement.dataset.theme = t; store.set('theme', t); if (this.pt) { this.draw3d(); this.drawLook(); } }
   private setStatus(k: 'ok' | 'bad' | 'busy', t: string) { this.status.className = `status ${k}`; this.status.textContent = t; }
   private setMode(m: Mode) { restore(); this.openMenu(null);
-    this.mode = m; if (m === 'explore') this.strip.replaceChildren(this.metrics, h('div', { class: 'strip-r' }, this.dashOpts, this.curPick2.el, this.refPick2.el)); else this.stagebox.append(this.metrics); this.place3d(); this.bodyBtn.hidden = m === 'explore'; history.replaceState(null, '', `#${m}`); this.root.dataset.mode = m;
+    this.mode = m; if (m === 'explore') this.strip.replaceChildren(this.metrics, h('div', { class: 'strip-r' }, this.dashOpts, this.curPick2.el, this.refPick2.el)); else this.stagebox.append(this.metrics); this.place3d(); history.replaceState(null, '', `#${m}`); this.root.dataset.mode = m;
     this.tabs.replaceChildren(...MODES.map(([k, n]) => h('button', { class: k === m ? 'on' : '', 'aria-current': k === m ? 'page' : undefined, onclick: () => this.setMode(k) }, n)));
     this.mp.el.hidden = m === 'explore'; this.mp.el.querySelector('h2')!.textContent = MODES.find((v) => v[0] === m)![1];
-    const v = { explore: null, compare: this.cmp.el, teach: this.teach.el, qa: this.qa.el, theory: m === 'theory' ? theoryView(THEORY) : null, ckt: this.ckt.el, validate: this.val.el }[m]; this.mp.body.replaceChildren(...(v ? [v] : [])); if (m === 'validate') this.val.start(); if (m === 'ckt') this.ckt.solve(this.p, this.bias); else if (this.lazy) this.sweeps();
-    if (this.needOut && !this.o && !this.lazy && m !== 'ckt') this.sendOutput();
+    const v = { explore: null, compare: this.cmp.el, teach: this.teach.el, qa: this.qa.el, theory: m === 'theory' ? theoryView(THEORY) : null, ckt: this.ckt.el, validate: this.val.el }[m]; this.mp.body.replaceChildren(...(v ? [v] : [])); if (m === 'validate') this.val.start(); if (m === 'ckt') this.ckt.solve(this.p, this.bias); else if (m === 'compare') this.compare(); else if (this.lazy) this.sweeps();
+    if (this.needOut && !this.o && !this.lazy && m !== 'ckt' && m !== 'compare') this.sendOutput();
     this.drawLook(); this.drawChips(); this.drawAll();
   }
   /** 探索頁的立體圖是 AC 卡片的一個分頁；教學與提問頁則在中央上方 */
   private get in3d() { return this.mode === 'explore' && this.dash.ac === 'd3'; }
   private place3d() { this.plots.ac.el.hidden = this.in3d; if (this.in3d) this.acCard.append(this.stagebox); else if (this.stagebox.parentElement !== this.center) this.center.prepend(this.stagebox); }
-  private get showRef() { return this.mode === 'compare' || this.overlay; }
+  private get showRef() { return this.overlay; }
+  private compare() { this.cmp.solve(this.p, this.bias, this.vcb(), this.curName); }
   private fresh = false;
-  private reset() { this.fresh = true; this.p = { ...PRESETS[DEFAULT_PRESET] }; this.bias = { ...DEFAULT_BIAS }; this.preset = DEFAULT_PRESET; this.refSel = 'si'; this.refP = null; this.refName = 'Si BJT'; this.pos = 'band'; this.el = 'gummel'; this.dash = { ...DASH }; this.zoom = 'base'; this.out = 'vbe'; this.norm = false; this.overlay = true; resetShown(true); this.picks = {}; store.set('picks', '{}'); this.openMenu(null); this.scene.reset(); this.place3d(); this.drawLook(); this.drawChips(); this.solve(); }
+  private reset() { this.fresh = true; this.p = { ...PRESETS[DEFAULT_PRESET] }; this.bias = { ...DEFAULT_BIAS }; this.preset = DEFAULT_PRESET; this.refSel = 'si'; this.refP = null; this.refName = 'Si BJT'; this.pos = 'band'; this.el = 'gummel'; this.dash = { ...DASH }; this.zoom = 'base'; this.out = 'vbe'; this.norm = false; this.overlay = true; this.cmp.reset(); resetShown(true); this.picks = {}; store.set('picks', '{}'); this.openMenu(null); this.scene.reset(); this.place3d(); this.drawLook(); this.drawChips(); this.solve(); }
   private resetBtn(c: Card, name: string) { return h('button', { class: 'mini', title: '只重設這張圖，不影響元件、bias 與其他圖', 'aria-label': `重設${name}圖`, onclick: () => this.resetCard(c) }, '重設'); }
   private reset3d() { const k = this.mode === 'explore' ? 'delay' : 'struct'; this.looks[k] = LOOKS()[k]; this.drawLook(); this.scene.refresh(); this.scene.reset(); }
   /** 只重設一張圖：分頁、圖例、疊圖、表格檢視、專屬選項與游標線；共用的範圍與對照開關不動 */
@@ -136,22 +136,21 @@ export class App {
   /** 由選單或「我的設計」載入目前元件 */
   private load(k: string) { if (isPreset(k)) return this.applyPreset(k); const d = lookup(k, this.designs); if (!d) return; this.fresh = true; this.p = { ...d.p }; this.preset = k; this.solve(); }
   /** 換對照元件：清掉舊結果，避免舊曲線配上新名稱 */
-  private setRef(k: string, c?: { name: string; p: DeviceParams }) {
-    const d = c ?? lookup(k, this.designs); if (k !== 'si' && k !== 'cold' && !d) return;
-    this.refSel = k; this.refP = d && { ...d.p }; this.refName = d ? d.name : k === 'cold' ? COLD : 'Si BJT'; this.pt = null; this.g = null; this.o = null; this.cmp.setSweep(null, this.vcb());
+  private setRef(k: string) {
+    const d = lookup(k, this.designs); if (k !== 'si' && k !== 'cold' && !d) return;
+    this.refSel = k; this.refP = d && { ...d.p }; this.refName = d ? d.name : k === 'cold' ? COLD : 'Si BJT'; this.pt = null; this.g = null; this.o = null;
     if (!this.overlay) { this.overlay = true; this.drawChips(); } this.solve();
   }
   /** 設計改名、更新或刪除後，同步目前元件與對照元件 */
   private syncDesigns() {
     if (this.preset.startsWith('d:')) { const d = lookup(this.preset, this.designs); if (!d || !sameDevice(d.p, this.p)) this.preset = ''; }
     if (this.refSel.startsWith('d:')) { const d = lookup(this.refSel, this.designs); if (!d) return this.setRef('si'); if (d.name !== this.refName || !this.refP || !sameDevice(d.p, this.refP)) return this.setRef(this.refSel); }
-    this.drawPicks(); if (this.pt) this.cmp.set(this.pt.dev, this.pt.ref, this.refName, this.curName);
+    this.drawPicks();
   }
   private get curName() { return lookup(this.preset, this.designs)?.name ?? '目前元件（自訂）'; }
   private drawPicks() {
     const head: [string, string][] = [['si', '同結構 Si BJT（無 Ge）'], ['cold', 'Self-heating 關閉'], ...(this.refSel === 'custom' ? [['custom', this.refName] as [string, string]] : [])];
-    for (const s of [this.curPick, this.curPick2]) s.set(this.preset, this.preset ? [] : [['', '自訂（未儲存）']]); for (const s of [this.refPick, this.refPick2]) s.set(this.refSel, head, '由目前元件產生'); for (const b of this.boxes) b.mark(this.preset);
-    const ks = [...new Set([this.preset, this.refSel])].filter(isIndustry); this.srcNote.hidden = !ks.length; this.srcNote.replaceChildren(...ks.map((k) => h('span', {}, SOURCES[k].note)), ks.length ? '逐項來源見頁尾。' : '');
+    this.curPick2.set(this.preset, this.preset ? [] : [['', '自訂（未儲存）']]); this.refPick2.set(this.refSel, head, '由目前元件產生'); this.box.mark(this.preset);
   }
   private set(d: { p?: Partial<DeviceParams>; bias?: Partial<Bias> }) { if (d.p) { this.p = { ...this.p, ...d.p }; this.preset = ''; } if (d.bias) this.bias = { ...this.bias, ...d.bias }; this.solve(); }
   private action(a: Action) { restore(); resetShown(false);
@@ -159,28 +158,29 @@ export class App {
     if (a.preset) { this.p = { ...BASELINES[a.preset] }; this.preset = a.p || a.preset !== 'IHP' ? '' : a.preset; } if (a.p) this.p = { ...this.p, ...a.p }; if (a.bias) this.bias = { ...this.bias, ...a.bias };
     if (a.ref === 'cold') { this.refSel = 'cold'; this.refP = null; this.refName = COLD; } else if (a.ref === 'si' || !a.ref) { this.refSel = 'si'; this.refP = null; this.refName = 'Si BJT'; } else { this.refSel = 'custom'; this.refP = { ...BASELINES[a.ref.preset ?? 'A'], ...a.ref.p }; this.refName = a.ref.name; }
     this.overlay = !!a.ref; if (a.pos) this.pos = a.pos; if (a.el) this.el = a.el; if (a.zoom) this.zoom = a.zoom; if (a.out) this.out = a.out; this.norm = !!a.norm;
+    if (a.ref) this.cmp.fromAction(this.p, { name: this.refName, p: this.refParams() }); if (a.cmp) { this.cmp.show(a.cmp); this.setMode('compare'); }
     this.drawChips(); this.solve();
   }
   private refParams() { return this.refP ?? (this.refSel === 'cold' ? { ...this.p, selfHeat: false } : noGe(this.p)); }
 
   /** 單點立即送出（worker 只保留最新）；sweep 延後 220 ms */
   private solve(first = false) {
-    this.params.set(this.p, this.bias); this.design.set(this.p, this.preset); this.drawPicks(); this.cmp.invalidate(); this.t0 = performance.now(); if (this.mode === 'ckt') this.ckt.solve(this.p, this.bias, this.fresh); this.fresh = false;
-    this.csvBtn.disabled = true; this.setStatus('busy', '計算中…'); this.busyPos(true); this.busyEl(true);
+    this.params.set(this.p, this.bias); this.design.set(this.p, this.preset, this.curName); this.drawPicks(); this.t0 = performance.now(); if (this.mode === 'ckt') this.ckt.solve(this.p, this.bias, this.fresh); if (this.mode === 'compare') this.compare(); this.fresh = false;
+    if (this.mode !== 'compare') this.csvBtn.disabled = true; this.setStatus('busy', '計算中…'); this.busyPos(true); this.busyEl(true);
     this.solver.send({ ch: 'point', p: this.p, ref: this.refParams(), bias: this.bias }, (r) => {
       if (r.error || !r.point) { this.pt = null; this.setStatus('bad', `未收斂：${r.error ?? '無結果'}`); this.drawAll(); return; }
       this.pt = r.point; const { dev, ref } = r.point, ms = (performance.now() - this.t0).toFixed(0);
       this.setStatus(dev.ok ? 'ok' : 'bad', !dev.ok ? `⚠ ${dev.status}` : !ref.ok && this.showRef ? `✓ ${dev.status}；⚠ 對照元件${ref.runaway ? 'thermal runaway' : '未收斂'}` : `✓ ${dev.status}・${ms} ms`);
-      this.busyPos(false); this.draw3d(); this.drawPos(); this.drawMetrics(); this.cmp.set(dev, ref, this.refName, this.curName);
+      this.busyPos(false); this.draw3d(); this.drawPos(); this.drawMetrics();
     });
     clearTimeout(this.timer); this.timer = window.setTimeout(() => this.sweeps(), first ? 0 : 220);
   }
   private vcb() { return Math.max(0, Math.round((this.bias.vce - this.bias.vbe) * 100) / 100); }
   private sweeps() {
-    // 電路分頁不顯示 sweep 圖，離開時再補算
-    if (this.mode === 'ckt') { this.lazy = true; this.g = null; this.o = null; return; } this.lazy = false;
+    // 電路與比較分頁不顯示這組 sweep 圖，離開時再補算
+    if (this.mode === 'ckt' || this.mode === 'compare') { this.lazy = true; this.g = null; this.o = null; return; } this.lazy = false;
     this.busyEl(true);
-    this.solver.send({ ch: 'gummel', p: this.p, ref: this.refParams(), vcb: this.vcb() }, (r) => { this.g = r.gummel ?? null; if (r.done || r.error) this.csvBtn.disabled = false; this.cmp.setSweep(r.done ? this.g : null, this.vcb()); if (r.done) this.busyEl(false, 'sweep'); this.drawEl(); });
+    this.solver.send({ ch: 'gummel', p: this.p, ref: this.refParams(), vcb: this.vcb() }, (r) => { this.g = r.gummel ?? null; if (r.done || r.error) this.csvBtn.disabled = false; if (r.done) this.busyEl(false, 'sweep'); this.drawEl(); });
     if (this.needOut) this.sendOutput(); else this.o = null;
   }
   /** 目前畫面上的電性圖：探索頁兩張，其他頁一張 */
@@ -191,7 +191,7 @@ export class App {
   private busyEl(b: boolean, only?: 'sweep' | 'output') { if (b && !only) for (const p of [this.elPlot, this.plots.dc, this.plots.ac]) p.busy(true); else { const on = this.elViews(); for (const p of [this.elPlot, this.plots.dc, this.plots.ac]) { const v = on.find((q) => q[0] === p); if (!v || !only || (v[1] === 'output') === (only === 'output')) p.busy(b && !!v); } } }
   private sendOutput() { this.o = null; this.busyEl(true, 'output'); this.solver.send({ ch: 'output', p: this.p, ref: this.refParams(), bias: this.bias, mode: this.out }, (r) => { this.o = r.output ?? { dev: [], ref: [] }; if (this.needOut) { this.busyEl(false, 'output'); this.drawEl(); } }); }
 
-  private drawAll() { if (this.pt) { this.draw3d(); this.cmp.set(this.pt.dev, this.pt.ref, this.refName, this.curName); } this.drawPos(); this.drawEl(); this.drawMetrics(); }
+  private drawAll() { if (this.pt) this.draw3d(); this.drawPos(); this.drawEl(); this.drawMetrics(); }
   /** 探索頁看延遲；教學與提問頁的說明文字對應結構圖與粒子 */
   private looks = LOOKS();
   private draw3d() { if (!this.in3d && this.mode !== 'teach' && this.mode !== 'qa') return; this.scene.compact = true; if (this.pt) this.scene.set(this.pt.dev, null, ['目前元件', this.refName], document.documentElement.dataset.theme === 'dark'); }
@@ -256,14 +256,14 @@ export class App {
     this.lookBar.append(h('p', { class: 'hint' }, h('i', { class: 'dot e' }), 'electron　', h('i', { class: 'dot hh' }), 'hole　', h('i', { class: 'dot ge' }), 'Ge 含量　', h('i', { class: 'dot dp' }), 'Depletion。粒子為示意，數量與速度隨 log(I) 變化；base 區放大顯示。'));
   }
   private drawChips() {
-    const range = () => h('button', { class: 'mini', onclick: () => { this.zoom = this.zoom === 'base' ? 'all' : 'base'; this.drawChips(); this.drawPos(); } }, this.zoom === 'base' ? '顯示全元件' : '放大 base'), over = () => this.mode !== 'compare' && h('button', { class: `mini ${this.overlay ? 'on' : ''}`, 'aria-pressed': String(this.overlay), onclick: () => { this.overlay = !this.overlay; this.drawChips(); this.drawPos(); this.drawEl(); } }, '疊上對照元件（虛線）');
+    const range = () => h('button', { class: 'mini', onclick: () => { this.zoom = this.zoom === 'base' ? 'all' : 'base'; this.drawChips(); this.drawPos(); } }, this.zoom === 'base' ? '顯示全元件' : '放大 base'), over = () => h('button', { class: `mini ${this.overlay ? 'on' : ''}`, 'aria-pressed': String(this.overlay), onclick: () => { this.overlay = !this.overlay; this.drawChips(); this.drawPos(); this.drawEl(); } }, '疊上對照元件（虛線）');
     const out = (k: ElKey) => (k === 'output' ? [h('button', { class: 'mini', onclick: () => { this.out = this.out === 'vbe' ? 'ib' : 'vbe'; this.drawChips(); this.sendOutput(); this.drawEl(); } }, rich(this.out === 'vbe' ? '改為固定 I_B' : '改為固定 V_BE')), h('button', { class: `mini ${this.norm ? 'on' : ''}`, 'aria-pressed': String(this.norm), onclick: () => { this.norm = !this.norm; this.drawChips(); this.drawEl(); } }, rich('Normalize（比較 V_A）'))] : []);
     if (this.mode === 'explore') {
       const only = <K extends string>(l: readonly (readonly [K, string])[], ks: K[]) => ks.map((k) => [k, SHORT[k] ?? l.find((c) => c[0] === k)![1]] as const);
       for (const g of ['dop', 'band'] as const) this.bars[g].replaceChildren(POS_GROUPS[g][1].length < 2 ? '' : chips(only<PosKey>(POS_CHARTS, POS_GROUPS[g][1]), this.dash[g], (k) => { this.openMenu(null); this.dash[g] = k; this.drawChips(); this.drawPos(); }, POS_GROUPS[g][0]));
       this.bars.dc.replaceChildren(chips(only<ElKey>(EL_CHARTS, EL_GROUPS.dc[1]), this.dash.dc, (k) => { this.openMenu(null); this.dash.dc = k; this.drawChips(); if (k === 'output' && !this.o) this.sendOutput(); this.drawEl(); }, EL_GROUPS.dc[0]), ...out(this.dash.dc));
       this.bars.ac.replaceChildren(chips<ElKey | 'd3'>([...only<ElKey>(EL_CHARTS, EL_GROUPS.ac[1]), ['d3', '3D delay']], this.dash.ac, (k) => { this.openMenu(null); this.dash.ac = k; this.place3d(); this.drawChips(); if (k === 'd3') { this.drawLook(); this.draw3d(); } else this.drawEl(); }, EL_GROUPS.ac[0]));
-      this.dashOpts.replaceChildren(range(), over() || ''); return;
+      this.dashOpts.replaceChildren(range(), over()); return;
     }
     this.posChips.replaceChildren(chips(POS_CHARTS, this.pos, (k) => { this.pos = k; this.drawChips(); this.drawPos(); }, '位置圖'), h('div', { class: 'opts' }, range(), over()));
     this.elChips.replaceChildren(chips(EL_CHARTS, this.el, (k) => { this.el = k; this.drawChips(); if (k === 'output' && !this.o) this.sendOutput(); else this.elPlot.busy(false); this.drawEl(); }, '電性圖'), h('div', { class: 'opts' }, ...out(this.el)));
@@ -274,6 +274,6 @@ export class App {
     this.cur3d.textContent = `x ${x.toFixed(1)} nm・Ge ${(pr.ge[i] * 100).toFixed(1)}%・n ${e(pr.n[i])}・p ${e(pr.p[i])} cm⁻³・E ${pr.Ees[i].toFixed(1)} kV/cm`;
   }
   private csv() {
-    const b = new Blob(['\ufeff', toCsv(this.pt?.dev ?? null, this.g, this.o, this.preset.startsWith('d:') ? this.curName : this.preset ? `preset ${this.preset}` : 'custom', { name: this.refName, p: this.refParams() })], { type: 'text/csv;charset=utf-8' }), u = URL.createObjectURL(b), a = h('a', { href: u, download: `hbt-lab_VBE${this.bias.vbe.toFixed(3)}_VCE${this.bias.vce.toFixed(2)}.csv` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+    const b = new Blob(['\ufeff', this.mode === 'compare' ? this.cmp.csv() : toCsv(this.pt?.dev ?? null, this.g, this.o, this.preset.startsWith('d:') ? this.curName : this.preset ? `preset ${this.preset}` : 'custom', { name: this.refName, p: this.refParams() })], { type: 'text/csv;charset=utf-8' }), u = URL.createObjectURL(b), a = h('a', { href: u, download: `hbt-lab_VBE${this.bias.vbe.toFixed(3)}_VCE${this.bias.vce.toFixed(2)}.csv` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
   }
 }

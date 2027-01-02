@@ -21,7 +21,7 @@ export function loadShown(o: unknown) { if (!o || typeof o !== 'object') return;
 export function clearShown(ids: string[]) { for (const k of [...shown.keys()]) if (ids.includes(k.slice(0, k.indexOf('|')))) shown.delete(k); save(); }
 /** 依圖例狀態篩選；沒有名稱的系列跟隨前一個有名稱的系列 */
 export function visible(l: Series[], on: (q: Series) => boolean): Series[] { let keep = true; return l.filter((q) => { if (q.name) keep = on(q); return keep; }); }
-export interface Series { name: string; /** 固定代號；沒有時用 name */ key?: string; color: string; x: ArrayLike<number>; y: ArrayLike<number>; ref?: boolean; width?: number; label?: string; dots?: boolean; dash?: string; /** 畫在右軸（y2）；fill 為由 0 起的半透明色塊 */ right?: boolean; fill?: boolean; /** 由該點垂直畫到軸底；只是畫法，不進表格與游標 */ drops?: { x: number; y: number }[]; /** 預設隱藏，可由圖例打開 */ off?: boolean; /** 由其他圖疊加進來：點圖例即移除 */ remove?: () => void }
+export interface Series { name: string; /** 數值框與表格用的名稱；沒有時用 name */ tip?: string; /** 固定代號；沒有時用 name */ key?: string; color: string; x: ArrayLike<number>; y: ArrayLike<number>; ref?: boolean; width?: number; label?: string; dots?: boolean; dash?: string; /** 畫在右軸（y2）；fill 為由 0 起的半透明色塊 */ right?: boolean; fill?: boolean; /** 由該點垂直畫到軸底；只是畫法，不進表格與游標 */ drops?: { x: number; y: number }[]; /** 預設隱藏，可由圖例打開 */ off?: boolean; /** 由其他圖疊加進來：點圖例即移除 */ remove?: () => void }
 export interface Spec {
   title: string; xLabel: string; yLabel: string; xlog?: boolean; ylog?: boolean;
   x?: [number, number]; y?: [number, number]; /** 右軸；沒有 range 時依資料縮放 */ y2?: { label: string; range?: [number, number]; color: string; log?: boolean; minDecades?: number }; series: Series[];
@@ -167,8 +167,8 @@ export class Plot {
   private drawTable(s: Spec) {
     const base = s.series[0], n = base.x.length, step = Math.max(1, Math.floor(n / 40)), t = document.createElement('table');
     const rows: number[] = []; for (let i = 0; i < n; i += step) if (!s.x || (base.x[i] >= s.x[0] && base.x[i] <= s.x[1])) rows.push(i);
-    const same = s.series.filter((q) => q.name || q.label);
-    t.innerHTML = `<thead><tr><th>${s.xLabel}</th>${same.map((q) => `<th>${esc(q.name || '')} ${esc(q.label ?? '')}</th>`).join('')}</tr></thead><tbody>${rows.map((i) => `<tr><td>${fmt(base.x[i], 4)}</td>${same.map((q) => `<td>${fmt(at(q, base.x[i]))}</td>`).join('')}</tr>`).join('')}</tbody>`;
+    const same = s.series.filter((q) => q.name || q.label || q.tip);
+    t.innerHTML = `<thead><tr><th>${s.xLabel}</th>${same.map((q) => `<th>${esc(q.tip ?? q.name)} ${esc(q.label ?? '')}</th>`).join('')}</tr></thead><tbody>${rows.map((i) => `<tr><td>${fmt(base.x[i], 4)}</td>${same.map((q) => `<td>${fmt(at(q, base.x[i]))}</td>`).join('')}</tr>`).join('')}</tbody>`;
     this.body.append(t);
   }
   private move(e: PointerEvent) {
@@ -188,7 +188,7 @@ export class Plot {
     for (const q of this.vis) {
       const y = at(q, x); if (!isFinite(y)) continue; const Y = (q.right ? this.sy2 : this.sy)(y);
       if (Y > g.t && Y < g.h - g.b) { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', String(X)); c.setAttribute('cy', String(Y)); c.setAttribute('r', '4'); c.setAttribute('fill', q.color); c.setAttribute('class', 'ring'); this.dots.append(c); }
-      h += `<div><i style="background:${q.color};${q.ref ? 'opacity:.55' : ''}"></i>${esc(q.name || '')} ${q.name && q.label ? '' : esc(q.label ?? '')}<span>${s.fy ? s.fy(y) : fmt(y)}</span></div>`;
+      h += `<div><i style="background:${q.color};${q.ref ? 'opacity:.55' : ''}"></i>${esc(q.tip ?? q.name)} ${q.name && q.label ? '' : esc(q.label ?? '')}<span>${s.fy ? s.fy(y) : fmt(y)}</span></div>`;
     }
     if (!tip) { this.tip.hidden = true; return; }
     this.tip.innerHTML = h; this.tip.hidden = false;

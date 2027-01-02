@@ -41,7 +41,7 @@ $env:PATH = "$PWD\.tools\node;$env:PATH"
 | 模式 | 內容 |
 |---|---|
 | 探索 | 調整參數與偏壓，並列看 Doping profile、Band diagram、DC、AC 四張主圖；每張可切換同類的圖（位置圖共 7 種、電性圖共 9 種） |
-| 比較 | 分別選「目前元件」與「對照元件」：業界、教學、同結構 Si BJT、self-heating 關閉、我的設計或釘選元件；列出倍率、f_T 三種比法與延遲對照，同結構時另列低注入解析式；Ge 形狀總表 |
+| 比較 | 先選 Device body（只換元件結構）或 Parameter & model（同一元件，每欄只改一項），再勾選要比的項目，最多 6 項；列出數值、倍率與疊圖，細項在「更多比較」 |
 | 教學 | 9 步，從 NPN 符號到 Kirk effect |
 | 電路 | 六個電路的電路圖、指標、最大限制排序；元件來源可切換 |
 | 我的提問 | 讀教科書時問過的問題：教科書說法、推論（分開標示）、本 App 實算、一鍵重現 |
@@ -94,7 +94,7 @@ f_T 偏低是因為 drift-diffusion 不含 velocity overshoot，剖面也經過�
 
 ## 其他業界元件（v1.13.0）
 
-「Device body 設定」另有兩個由公開論文的圖換算的元件，選用時偏壓同樣設為 V_BE 0.85 V、V_CE 1.25 V。逐項數值、性質與來源在 [`src/content/foundries.ts`](src/content/foundries.ts)，網頁頁尾也有同樣的表。
+「Device body」另有兩個由公開論文的圖換算的元件，選用時偏壓同樣設為 V_BE 0.85 V、V_CE 1.25 V。逐項數值、性質與來源在 [`src/content/foundries.ts`](src/content/foundries.ts)，網頁頁尾也有同樣的表。
 
 | preset | 剖面來源 | 1D peak f_T（V_CE 1.25 V） | 文獻實測 f_T／f_max、BV_CEO |
 |---|---|---|---|
@@ -107,13 +107,13 @@ f_T 偏低是因為 drift-diffusion 不含 velocity overshoot，剖面也經過�
 
 ## 選擇比較對象與我的設計（v1.14.0）
 
-- 「比較」頁與探索頁共用同一個對照元件；探索頁的選單在「疊上對照元件（虛線）」旁。兩個元件用相同偏壓。
+- 探索頁的「對照元件」選單在「疊上對照元件（虛線）」旁；「比較」頁另外勾選項目（v1.19.0）。所有項目用相同偏壓。比 Device body 時，parameter 與 model 一律沿用目前設定。
 - 「我的設計」把目前參數命名儲存（最多 20 組，不含偏壓），可改名、更新、刪除。資料存在瀏覽器的 localStorage，不會上傳，換裝置看不到。讀取時逐欄檢查型別與範圍，不合的整筆略過。
 - 兩個元件厚度不同時，位置圖把對照元件平移到 E-B junction 對齊，底色分區為目前元件，並標出對照元件的 C-B junction。
 
 ## Self-heating（v1.5.0）
 
-左側「Self-heating」開關，預設關閉。開啟後求 T_j = 300 K + R_th·P 的穩態解，P = I_C·V_CE + I_B·V_BE。
+「Parameter」視窗的 self-heating 開關，預設關閉。開啟後求 T_j = 300 K + R_th·P 的穩態解，P = I_C·V_CE + I_B·V_BE。
 
 - **假設**：整個元件均溫、單一固定 thermal resistance、環境 300 K。沒有 avalanche，高 V_CE 的結果不代表實際可操作。
 - **thermal resistance**：預設 3200 K/W，取自 Müller et al., IEEE Trans. Electron Devices 69, 4064 (2022) Table I 的 IHP SG13G2。該表未列元件尺寸，本 App 直接用於 1 µm²，屬近似；SG13G3Cu 的 thermal resistance 沒有找到公開值。
@@ -187,7 +187,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 ## 驗證結果
 
-2027-01-02 於 Windows 11、Node 24.24.0 執行。`npm test`：20 個檔案、142 項測試全數通過。
+2027-01-02 於 Windows 11、Node 24.24.0 執行。`npm test`：21 個檔案、161 項測試全數通過。
 
 | 檢查 | Preset A | Preset B | Preset C | 門檻 |
 |---|---|---|---|---|

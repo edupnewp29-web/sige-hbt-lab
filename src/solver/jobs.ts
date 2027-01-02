@@ -109,14 +109,3 @@ export function* outputSweep(p: DeviceParams, b: Bias, mode: 'vbe' | 'ib'): Gene
     yield { label: mode === 'vbe' ? `V_BE ${vb.toFixed(3)} V` : `I_B ${(tgt * 1e6).toPrecision(3)} µA`, vbe: vb, ib: tgt, pts };
   }
 }
-export interface Variant { name: string; geE: number; geC: number }
-export interface VariantRow { name: string; geE: number; geC: number; ok: boolean; ic: number; ib: number; beta: number; va: number; bva: number; tauB: number; fTpk: number }
-/** Ge 形狀總比較：固定摻雜，只換 Ge profile */
-export function* variantSweep(p: DeviceParams, vs: Variant[]): Generator<VariantRow> {
-  for (const v of vs) {
-    const r = solvePoint({ ...p, geShape: 'trapezoidal', geE: v.geE, geC: v.geC }, { vbe: 0.65, vce: 1.65 }), m = r.metrics;
-    let pk = 0;
-    for (const g of gummelSweep({ ...p, geShape: 'trapezoidal', geE: v.geE, geC: v.geC }, 1, 0.74, 1.0, 0.02)) if (g.fT > pk) pk = g.fT;
-    yield { ...v, ok: r.ok, ic: m.ic, ib: m.ib, beta: m.beta, va: m.va, bva: m.beta * m.va, tauB: m.tauB, fTpk: pk };
-  }
-}

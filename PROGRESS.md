@@ -50,6 +50,12 @@
 - 疊圖：`catalog`／`compose`（`src/charts/defs.ts`）把其他圖的系列併入目前的 `Spec`；單位由 `yLabel` 括號內文字與 log/linear 判斷。位置圖彼此可疊，電性圖除 output 外彼此可疊（`ElCtx.axis` 換成目前圖的橫軸）。
 - 選擇存在 localStorage（`hbtlab.picks`），「重設」清除。疊加項目用獨立的五色（`--x1`～`--x5`）。
 
+## v1.19.0（2027-01-02，只在本機，未推送）
+- 比較頁重做：`src/compare/items.ts`（選項、只換 device body 或只改一項 parameter／model、儲存與檢查）、`src/compare/charts.ts`（以 E-B junction 對齊的多項比較圖）、`src/ui/compare.ts`（畫面）。worker 的 `variants` 改為 `cmp`，一次算最多 6 項；進入比較頁才計算。
+- 選擇存在 localStorage（`hbtlab.cmp`）。教學與提問的對照由 `fromRef` 轉成比較頁的選項，測試逐一確認兩邊參數不變。
+- f_T 相同 I_C、delay、低注入解析式與結構差異收在「更多比較」；移除「釘選目前元件」，改用「我的設計」。
+- 左側改為 Device body、Bias、Parameter 三顆按鈕；Bias 與 Parameter 為不遮住畫面的視窗，桌機可拖動。Doping 卡片的「設定」按鈕移除。
+
 ## v1.18.0（2027-01-02，只在本機，未推送）
 - 元件結構移到獨立畫面 `src/ui/design.ts`（四個區域，各分 Geometry 與 Content），由 Doping 卡片的「設定」開啟；共用滑桿在 `src/ui/controls.ts`，剖面圖為 `bodySpec`。
 - 新增 We、Wsub 滑桿（10–500 nm）；六個 preset 在上下限的 Gummel 掃描全部收斂。

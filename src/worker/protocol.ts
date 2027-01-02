@@ -1,13 +1,13 @@
 import type { Bias, DeviceParams } from '../physics/params';
-import type { OutCurve, PointResult, SweepRow, Variant, VariantRow } from '../solver/jobs';
+import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
 import type { Intrinsic } from '../circuit/fromSolver';
 import type { Check } from '../solver/validation';
-export type Channel = 'point' | 'gummel' | 'output' | 'variants' | 'validate' | 'ckt' | 'nb' | 'kirk';
+export type Channel = 'point' | 'gummel' | 'output' | 'cmp' | 'validate' | 'ckt' | 'nb' | 'kirk';
 export type Req = { id: number; ch: Channel } & (
   | { ch: 'point'; p: DeviceParams; ref: DeviceParams; bias: Bias }
   | { ch: 'gummel'; p: DeviceParams; ref: DeviceParams; vcb: number }
   | { ch: 'output'; p: DeviceParams; ref: DeviceParams; bias: Bias; mode: 'vbe' | 'ib' }
-  | { ch: 'variants'; p: DeviceParams; list: Variant[] }
+  | { ch: 'cmp'; ps: DeviceParams[]; bias: Bias; vcb: number }
   | { ch: 'ckt'; p: DeviceParams; bias: Bias; ic?: number }
   | { ch: 'nb'; p: DeviceParams; bias: Bias; ic: number; factors: number[] }
   | { ch: 'kirk'; p: DeviceParams; vcb: number }
@@ -16,7 +16,7 @@ export type Res = { id: number; ch: Channel; done: boolean; error?: string; prog
   point?: { dev: PointResult; ref: PointResult };
   gummel?: { dev: SweepRow[]; ref: SweepRow[] };
   output?: { dev: OutCurve[]; ref: OutCurve[] };
-  variants?: VariantRow[];
+  /** 比較頁：與 ps 同順序，尚未算完的項目為 null */ cmp?: { pt: PointResult[]; g: (SweepRow[] | null)[] };
   ckt?: Intrinsic; nb?: { NbE: number; NbC: number; r: Intrinsic }[]; kirk?: { ic: number; fT: number }[];
   validate?: { title: string; checks: Check[] }[];
 };

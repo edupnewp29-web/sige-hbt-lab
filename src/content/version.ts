@@ -1,5 +1,6 @@
 /** 版次的唯一來源；新版加在最前面，並同步 package.json 的 version（tests/version.test.ts 會檢查） */
 export const RELEASES: { v: string; date: string; notes: string }[] = [
+  { v: '1.19.0', date: '2027-01-02', notes: '比較頁重做：先選 Device body 或 Parameter & model，再到獨立畫面勾選要比的項目，最多 6 項並列，並可指定倍率的基準；原本的細項收在「更多比較」。左側改為 Device body、Bias、Parameter 三顆按鈕，各自開啟獨立視窗，手機上排在最上方。' },
   { v: '1.18.0', date: '2027-01-02', notes: '介面整理：元件結構集中到獨立的 Device body 設定畫面，由 Doping profile 圖的「設定」按鈕開啟，分 Subcollector、Collector、Base、Emitter，各有 Geometry 與 Content；新增 Emitter 與 Subcollector 厚度。選元件與「我的設計」也移到這裡。左側只留 Bias condition 與 Parameter 兩組。修正手機頁尾「係數與來源」被底部分頁列擋住。介面與內容的專有名詞一律改用英文。' },
   { v: '1.17.0', date: '2027-01-01', notes: '有新版時會跳出提示：開啟網頁、切回前景，以及開著時每 15 分鐘檢查一次。可選「立即更新」或「稍後」，不會自動重新整理；更新後保留目前的元件參數、bias、圖表與電路設定。離線時與單檔離線版不檢查。' },
   { v: '1.16.0', date: '2027-01-01', notes: '每張圖都可以單獨「重設」：只恢復該圖的分頁、圖例、疊圖、表格檢視與專屬選項，不影響元件、bias、對照元件與其他圖。頁首的「重設」改名為「全部重設」。觸控時放開手指後游標線會留著，點圖外或在原處再點一次即可收起；數值框改放在不擋住手指的位置。' },
