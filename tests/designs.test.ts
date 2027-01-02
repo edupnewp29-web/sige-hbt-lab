@@ -38,7 +38,7 @@ test('更換對照元件時圖例與疊圖的代號不變，舊儲存值可沿�
 });
 test('電性圖與 CSV 使用所選的對照名稱', () => {
   const g = { dev: [...gummelSweep(PRESETS.A, 1, 0.6, 0.7, 0.05)], ref: [...gummelSweep(PRESETS.C, 1, 0.6, 0.7, 0.05)] }, c: ElCtx = { g, o: null, p: PRESETS.A, showRef: true, refName: 'GlobalFoundries 9HP', vbe: 0.7, vce: 1.7, vcb: 1, ic: 1e-5, outMode: 'vbe', norm: false };
-  expect(elSpec('gummel', c).series.map((q) => q.name)).toContain('I_C（GlobalFoundries 9HP）'); const t = toCsv(A, g, null, '我的設計', { name: 'GlobalFoundries 9HP', p: PRESETS.GF }); expect(t).toContain('# device: 我的設計'); expect(t).toContain('# reference: GlobalFoundries 9HP');
+  expect(elSpec('gummel', c).series.map((q) => q.name)).toContain('I_C（GlobalFoundries 9HP）'); const t = toCsv(A, [{ name: 'gummel', vcb: 0.4, ...g }], null, '我的設計', { name: 'GlobalFoundries 9HP', p: PRESETS.GF }); expect(t).toContain('# device: 我的設計'); expect(t).toContain('# reference: GlobalFoundries 9HP');
 });
 test('解析式只用在除了 Ge 之外相同的元件；名稱放進 HTML 前會轉義', () => {
   const p = PRESETS.A; expect(sameExceptGe(p, noGe(p))).toBe(true); expect(sameExceptGe(p, { ...noGe(p), Ne: 1e19 })).toBe(false); expect(sameDevice(p, { ...p })).toBe(true); expect(sameDevice(p, noGe(p))).toBe(false); expect(esc('<img src="x">&')).not.toMatch(/[<>"]/);

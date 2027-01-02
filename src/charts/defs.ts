@@ -34,11 +34,22 @@ export function dopingLines(p: DeviceParams, mesh: ArrayLike<number>): { nd: Dop
   return { nd: { x: [0, je, je, jc, jc, sub, sub, L], y: [p.Ne, p.Ne, NaN, NaN, p.Nc, p.Nc, p.Nsub, p.Nsub], drops: [{ x: je, y: p.Ne }, { x: jc, y: p.Nc }] },
     na: { x: xb, y: xb.map((x) => baseDoping(p, x)), drops: [{ x: je, y: ne }, { x: jc, y: nc }] } };
 }
-/** Device body 設定畫面的剖面圖：只用參數畫，不需要求解結果 */
-export function bodySpec(p: DeviceParams, sel: Region): Spec {
-  const { je, jc } = junctions(p), d = dopingLines(p, Array.from({ length: 119 }, (_, i) => je + ((jc - je) * (i + 1)) / 120)), k = geKnots(p), v = [p.Ne, ...baseEdges(p), basePeak(p), p.Nc, p.Nsub];
-  return { title: '目前的 profile', xLabel: '位置 x（nm）', yLabel: '|Nd − Na|（cm⁻³）', ylog: true, positional: true, fx: (q) => `${q.toFixed(1)} nm`, x: xRange(p, sel === 'base' ? 'base' : 'all'), y: [10 ** Math.floor(Math.log10(Math.min(...v)) - 0.15), 10 ** Math.ceil(Math.log10(Math.max(...v)) + 0.05)], y2: { label: 'Ge（%）', range: [0, 40], color: COL.m }, regions: regions(p, sel), height: 200,
-    series: [{ name: 'Ge（%，右軸）', color: COL.m, x: k.map((q) => q[0]), y: k.map((q) => q[1] * 100), right: true, fill: true }, { name: 'n-type（Nd）', color: COL.e, ...d.nd }, { name: 'p-type（Na）', color: COL.h, ...d.na }] };
+/** 正在調整的參數對應到 profile 圖上的點 */
+export function paramPts(p: DeviceParams, key: string | null): { x: number; y: number; right?: boolean }[] {
+  const { je, jc, sub, L } = junctions(p), k = geKnots(p), [ne, nc] = baseEdges(p), ge = (...i: number[]) => i.map((q) => ({ x: k[q][0], y: k[q][1] * 100, right: true })), ends = (a: number, b: number, n: number) => [{ x: a, y: n }, { x: b, y: n }], na = (...x: number[]) => x.filter((v) => v > je && v < jc).map((x) => ({ x, y: baseDoping(p, x) })), c = je + p.nbPos * p.Wb, w = (p.nbW * p.Wb) / 2;
+  switch (key) {
+    case 'We': return ends(0, je, p.Ne); case 'Ne': return [{ x: je / 2, y: p.Ne }]; case 'Wc': return ends(jc, sub, p.Nc); case 'Nc': return [{ x: (jc + sub) / 2, y: p.Nc }]; case 'Wsub': return ends(sub, L, p.Nsub); case 'Nsub': return [{ x: (sub + L) / 2, y: p.Nsub }];
+    case 'Wb': return [{ x: je, y: ne }, { x: jc, y: nc }]; case 'NbE': return [{ x: je, y: ne }]; case 'NbC': return [{ x: jc, y: nc }]; case 'nbPk': case 'nbPos': return na(c); case 'nbW': { const q = na(c - w, c + w); return q.length ? q : na(c); }
+    case 'geE': case 'geOffE': return ge(1); case 'geC': case 'geOffC': return ge(2); case 'geRamp': return ge(0, 3); default: return [];
+  }
+}
+/** Device body 設定畫面的剖面圖：只用參數畫，不需要求解結果。prev：調整前的元件，畫成淡色虛線，以 E-B junction 對齊；key：正在調整的參數 */
+export function bodySpec(p: DeviceParams, sel: Region, o: { prev?: DeviceParams | null; key?: string | null; height?: number } = {}): Spec {
+  const b = o.prev ?? undefined, lines = (q: DeviceParams) => { const { je, jc } = junctions(q); return dopingLines(q, Array.from({ length: 119 }, (_, i) => je + ((jc - je) * (i + 1)) / 120)); };
+  const d = lines(p), k = geKnots(p), v = [p, ...(b ? [b] : [])].flatMap((q) => [q.Ne, ...baseEdges(q), basePeak(q), q.Nc, q.Nsub]), dx = b ? p.We - b.We : 0, r = b && lines(b), old = (color: string, l: DopLine) => ({ name: '', color, x: l.x.map((x) => x + dx), y: l.y, drops: l.drops.map((q) => ({ x: q.x + dx, y: q.y })), ref: true, dim: true, width: 1.5 });
+  return { title: '目前的 profile', xLabel: '位置 x（nm）', yLabel: '|Nd − Na|（cm⁻³）', ylog: true, positional: true, fx: (q) => `${q.toFixed(1)} nm`, x: xRange(p, sel === 'base' ? 'base' : 'all', b), y: [10 ** Math.floor(Math.log10(Math.min(...v)) - 0.15), 10 ** Math.ceil(Math.log10(Math.max(...v)) + 0.05)], y2: { label: 'Ge（%）', range: [0, 40], color: COL.m }, regions: regions(p, sel), pts: paramPts(p, o.key ?? null), height: o.height ?? 200,
+    series: [{ name: 'Ge（%，右軸）', color: COL.m, x: k.map((q) => q[0]), y: k.map((q) => q[1] * 100), right: true, fill: true }, { name: 'n-type（Nd）', color: COL.e, ...d.nd }, { name: 'p-type（Na）', color: COL.h, ...d.na },
+      ...(b && r ? [{ ...old(COL.e, r.nd), name: '調整前' }, old(COL.h, r.na), { name: '', color: COL.m, x: geKnots(b).map((q) => q[0] + dx), y: geKnots(b).map((q) => q[1] * 100), right: true, ref: true, dim: true, width: 1.5 }] : [])] };
 }
 export function posSpec(k: PosKey, c: PosCtx): Spec {
   const a = c.dev.profile, r = c.ref?.profile, p = c.dev.params, rp = c.ref?.params, dx = rp ? p.We - rp.We : 0, al = (x: ArrayLike<number>) => (dx ? Float64Array.from(x, (v) => v + dx) : x);
@@ -84,7 +95,7 @@ export function elSpec(k: ElKey, c: ElCtx): Spec {
     case 'tau': { const n = ['τ_E', 'τ_EB', 'τ_B', 'τ_BC', 'τ_C'], cs = [COL.c, COL.h, COL.e, COL.m, COL.d];
       return { ...icx, x: [1e-2, 20], title: 'τ_EC 各區貢獻', yLabel: '時間（ps）', ylog: true, minDecades: 5, series: n.flatMap((s, i) => [{ name: s, color: cs[i], x: tx(D), y: D.map((r) => (r.tau[i] ?? NaN) * 1e12) }, ...(R.length ? [{ name: '', color: cs[i], x: tx(R), y: R.map((r) => (r.tau[i] ?? NaN) * 1e12), ref: true, width: 1.2 }] : [])]), height: 260, note: `τ_EB、τ_BC 是 depletion region 充電時間。${R.length ? `虛線為${c.refName}。` : ''}` }; }
     case 'ibp': return { title: `I_B 去了哪裡（${cb}）`, xLabel: 'V_BE（V）', yLabel: '電流（A，1 µm²）', ylog: true, minDecades: 9, series: [...mk('injection emitter', COL.h, (r) => r.ibp[0]), ...mk('Base 內 recombination', COL.e, (r) => r.ibp[1]), ...mk('Collector 內 recombination', COL.c, (r) => r.ibp[2])], marks: [{ x: c.vbe, label: '目前 bias' }], height: 250 };
-    case 'tj': return { title: `Junction temperature T_j（${cb}）`, xLabel: 'V_BE（V）', yLabel: 'T_j（K）', series: mk('T_j', COL.h, (r) => r.tj), marks: [{ x: c.vbe, label: '目前 bias' }], height: 250, y: [...D, ...R].every((r) => !(r.tj > 301)) ? [295, 310] : undefined, note: c.p.selfHeat ? `T_j = 300 K + R_th·P，R_th = ${c.p.rth.toPrecision(3)} K/W，整個元件溫度均勻。曲線中斷處為 thermal runaway。` : 'Self-heating 目前關閉，元件固定 300 K。請在「Parameter」開啟。' };
+    case 'tj': return { title: `Junction temperature T_j（${cb}）`, xLabel: 'V_BE（V）', yLabel: 'T_j（K）', series: mk('T_j', COL.h, (r) => r.tj), marks: [{ x: c.vbe, label: '目前 bias' }], height: 250, y: [...D, ...R].every((r) => !(r.tj > 301)) ? [295, 310] : undefined, note: c.p.selfHeat ? `T_j = 300 K + R_th·P，R_th = ${c.p.rth.toPrecision(3)} K/W，整個元件溫度均勻。曲線中斷處為 thermal runaway。` : 'Self-heating 目前關閉，元件固定 300 K。請在「Model & Parameter」開啟。' };
     case 'output': {
       const nf = (o: OutCurve) => (c.norm ? 1 / (o.pts.find((q) => Math.abs(q.vce - 1) < 0.01)?.ic || NaN) : 1e3);
       const conv = (l: OutCurve[], ref: boolean): Series[] => l.map((o, i) => ({ name: i === 0 ? (ref ? c.refName : '目前元件') : '', key: i === 0 && ref ? refKey('') : undefined, color: ref ? COL.h : COL.e, x: o.pts.map((q) => q.vce), y: o.pts.map((q) => q.ic * nf(o)), ref, width: i === 2 ? 2.4 : 1.4, label: ref || c.norm ? undefined : o.label.replace('I_B ', '') }));
@@ -121,7 +132,7 @@ export function compose(base: Spec, picks: Pick[], items: Item[], remove: (id: s
   }
   return add.length ? { ...base, y, y2, minDecades: dec, series: [...base.series, ...add] } : base;
 }
-export function toCsv(point: PointResult | null, g: ElCtx['g'] | null, o: ElCtx['o'], tag: string, ref?: { name: string; p: DeviceParams }): string {
+export function toCsv(point: PointResult | null, g: (ElCtx['g'] & { name: string; vcb: number })[] | null, o: ElCtx['o'], tag: string, ref?: { name: string; p: DeviceParams }): string {
   const L: string[] = [`# SiGe HBT & BJT Interactive Lab v${VERSION} (${VERSION_DATE}), 1D teaching model`, `# device: ${tag}`, ...(ref ? [`# reference: ${ref.name}`, `# reference params: ${JSON.stringify(ref.p)}`] : [])];
   if (point) {
     if (!point.ok) L.push('# WARNING: operating point NOT converged; profile omitted');
@@ -130,7 +141,7 @@ export function toCsv(point: PointResult | null, g: ElCtx['g'] | null, o: ElCtx[
       for (let i = 0; i < q.x.length; i++) L.push([q.x[i], q.ge[i], q.dop[i], q.Ec[i], q.Ev[i], q.Efn[i], q.Efp[i], q.n[i], q.p[i], q.srh[i], q.aug[i]].map((v) => +v.toPrecision(8)).join(','));
     }
   }
-  if (g) for (const [n, r] of [['device', g.dev], ['reference', g.ref]] as const) { L.push(`[gummel ${n}]`, 'VBE_V,converged,IC_A,IB_A,beta,fT_Hz,gm_S,Cin_F,Cdiff_F,Cdep_F,Tj_K,fmax_assumed_parasitics_Hz,fmax_intrinsic_Hz'); for (const v of r) L.push([v.vbe.toFixed(3), v.ok ? 1 : 0, v.ic, v.ib, v.beta, v.fT, v.gm, v.cin, v.cdiff, v.cdep, v.tj, v.hf?.fmax ?? '', v.hf?.fmaxI ?? ''].join(',')); }
+  for (const s of g ?? []) for (const [n, r] of [['device', s.dev], ['reference', s.ref]] as const) { L.push(`[${s.name} ${n}] VCB=${s.vcb} V`, 'VBE_V,converged,IC_A,IB_A,beta,fT_Hz,gm_S,Cin_F,Cdiff_F,Cdep_F,Tj_K,fmax_assumed_parasitics_Hz,fmax_intrinsic_Hz'); for (const v of r) L.push([v.vbe.toFixed(3), v.ok ? 1 : 0, v.ic, v.ib, v.beta, v.fT, v.gm, v.cin, v.cdiff, v.cdep, v.tj, v.hf?.fmax ?? '', v.hf?.fmaxI ?? ''].join(',')); }
   if (o) for (const [n, r] of [['device', o.dev], ['reference', o.ref]] as const) { L.push(`[output ${n}]`, 'curve,VCE_V,converged,IC_A,Tj_K'); for (const c of r) for (const v of c.pts) L.push([c.label, v.vce.toFixed(3), v.ok ? 1 : 0, v.ic, v.tj].join(',')); }
   return L.join('\n');
 }

@@ -1,11 +1,11 @@
 import { THEORY } from '../content/theory';
 import { theoryView } from './theory';
-import { canPick, catalog, compose, EL_CHARTS, elSpec, MAX_PICK, POS_CHARTS, posSpec, toCsv, type ElCtx, type ElKey, type Item, type Pick, type PosKey } from '../charts/defs';
+import { catalog, compose, EL_CHARTS, elSpec, POS_CHARTS, posSpec, toCsv, type ElCtx, type ElKey, type Item, type Pick, type PosKey } from '../charts/defs';
 import { dumpShown, loadShown, isShown, keyOf, oldKeys, Plot, resetShown, setShown, type Series, type Spec } from '../charts/plot';
 import { CARD_CHARTS, resetCharts, type Card } from '../charts/reset';
 import { COEF } from '../physics/constants';
 import { BASELINES, DEFAULT_BIAS, DEFAULT_PRESET, INDUSTRY, PRESETS, VSAT_WARN, isIndustry, noGe, type Bias, type DeviceParams, type PresetKey } from '../physics/params';
-import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
+import type { OutCurve, PointResult } from '../solver/jobs';
 import { NOT_ADDED, SOURCES } from '../content/foundries';
 import { maxButton, pageButton, restore } from './fullscreen';
 import { RELEASES, VERSION, VERSION_DATE } from '../content/version';
@@ -25,9 +25,10 @@ import { vsatRatio } from '../solver/extract';
 import { Panel } from './panel';
 import { DesignBox, DesignStore, DeviceSelect, lookup } from './devices';
 import { DesignPanel } from './design';
+import { drawItemMenu, menuBox, togglePick } from './itemMenu';
 import { ParamPanel } from './params';
 import { canonBase } from '../physics/base';
-import { checkSweep, DEFAULT_SWEEP, followVcb, type SweepSet } from '../physics/sweep';
+import { checkSweep, DEFAULT_SWEEP, sweepKind, sweepPlan, type SweepSet } from '../physics/sweep';
 
 type Mode = 'explore' | 'compare' | 'teach' | 'ckt' | 'qa' | 'theory' | 'validate';
 const MODES: [Mode, string][] = [['explore', '探索'], ['compare', '比較'], ['teach', '教學'], ['ckt', '電路'], ['qa', '我的提問'], ['theory', '理論基礎'], ['validate', '驗證']];
@@ -50,7 +51,7 @@ export class App {
   private refSel = 'si'; private refP: DeviceParams | null = null; private refName = 'Si BJT'; private designs = new DesignStore();
   private curPick2 = new DeviceSelect('目前元件', this.designs, (k) => this.load(k)); private refPick2 = new DeviceSelect('對照元件', this.designs, (k) => this.setRef(k)); private box = new DesignBox(this.designs, () => this.p, (k) => this.load(k));
   private mode: Mode = 'explore'; private pos: PosKey = 'band'; private el: ElKey = 'gummel'; private zoom: 'base' | 'all' = 'base'; private out: 'vbe' | 'ib' = 'vbe'; private norm = false; private overlay = true;
-  private pt: { dev: PointResult; ref: PointResult } | null = null; private g: { dev: SweepRow[]; ref: SweepRow[] } | null = null; private o: { dev: OutCurve[]; ref: OutCurve[] } | null = null;
+  private pt: { dev: PointResult; ref: PointResult } | null = null; private g: ElCtx['g'][] | null = null; private o: { dev: OutCurve[]; ref: OutCurve[] } | null = null;
   private solver = new SolverClient((m) => this.setStatus('bad', `求解器錯誤：${m}`));
   private dash = { ...DASH }; private plots: Record<Group, Plot>; private bars: Record<Group, HTMLElement>; private strip = h('div', { class: 'strip' }); private dashOpts = h('div', { class: 'opts' }); private stagebox: HTMLElement; private acCard: HTMLElement; private center: HTMLElement; private scene: Scene3D; private params: ParamPanel; private design: DesignPanel; private bodyBtn: HTMLElement; private posPlot: Plot; private elPlot: Plot;
   private status = h('div', { class: 'status', role: 'status', 'aria-live': 'polite' }); private metrics = h('div', { class: 'metrics' }); private posChips = h('div'); private elChips = h('div'); private cur3d = h('div', { class: 'cur3d' });
@@ -122,7 +123,7 @@ export class App {
   private get in3d() { return this.mode === 'explore' && this.dash.ac === 'd3'; }
   private place3d() { this.plots.ac.el.hidden = this.in3d; if (this.in3d) this.acCard.append(this.stagebox); else if (this.stagebox.parentElement !== this.center) this.center.prepend(this.stagebox); }
   private get showRef() { return this.overlay; }
-  private compare() { this.cmp.solve(this.p, this.bias, this.vcb(), [this.sw.v0, this.sw.v1], this.sw.vceMax, this.curName); }
+  private compare() { this.cmp.solve(this.p, this.bias, this.sw, this.curName); }
   private fresh = false;
   private reset() { this.fresh = true; this.p = { ...PRESETS[DEFAULT_PRESET] }; this.bias = { ...DEFAULT_BIAS }; this.sw = { ...DEFAULT_SWEEP }; this.preset = DEFAULT_PRESET; this.refSel = 'si'; this.refP = null; this.refName = 'Si BJT'; this.pos = 'band'; this.el = 'gummel'; this.dash = { ...DASH }; this.zoom = 'base'; this.out = 'vbe'; this.norm = false; this.overlay = true; this.cmp.reset(); resetShown(true); this.picks = {}; store.set('picks', '{}'); this.openMenu(null); this.scene.reset(); this.place3d(); this.drawLook(); this.drawChips(); this.solve(); }
   private resetBtn(c: Card, name: string) { return h('button', { class: 'mini', title: '只重設這張圖，不影響元件、bias 與其他圖', 'aria-label': `重設${name}圖`, onclick: () => this.resetCard(c) }, '重設'); }
@@ -177,15 +178,17 @@ export class App {
     });
     clearTimeout(this.timer); this.timer = window.setTimeout(() => this.sweeps(), first ? 0 : 220);
   }
-  private vcb() { return this.sw.vcb ?? followVcb(this.bias); }
+  /** 這張圖使用的 sweep 條件與結果；AC 圖可以和 Gummel 不同 */
+  private job(k: ElKey) { const p = sweepPlan(this.sw, this.bias), i = p.at[sweepKind(k)]; return { vcb: p.jobs[i].vcb, g: this.g?.[i] ?? null }; }
   private setOut(m: 'vbe' | 'ib') { if (m === this.out) return; this.out = m; this.params.set(this.p, this.bias, this.sw, m); this.drawChips(); if (this.needOut) this.sendOutput(); else this.o = null; this.drawEl(); }
   private sweeps() {
     // 電路與比較分頁不顯示這組 sweep 圖，離開時再補算
     if (this.mode === 'ckt' || this.mode === 'compare') { this.lazy = true; this.g = null; this.o = null; return; } this.lazy = false;
     this.busyEl(true);
-    this.solver.send({ ch: 'gummel', p: this.p, ref: this.refParams(), vcb: this.vcb(), range: [this.sw.v0, this.sw.v1] }, (r) => { this.g = r.gummel ?? null; if (r.done || r.error) this.csvBtn.disabled = false; if (r.done) this.busyEl(false, 'sweep'); this.drawEl(); });
+    this.solver.send({ ch: 'gummel', p: this.p, ref: this.refParams(), sweeps: sweepPlan(this.sw, this.bias).jobs }, (r) => { this.g = r.gummel ?? null; if (r.done || r.error) this.csvBtn.disabled = false; if (r.done) this.busyEl(false, 'sweep'); this.drawEl(); });
     if (this.needOut) this.sendOutput(); else this.o = null;
   }
+  private csvSweeps() { const { at, jobs } = sweepPlan(this.sw, this.bias), n: [string, number][] = [['gummel', at.dc], ['fT/fmax sweep', at.ft], ['capacitance sweep', at.cap]]; return this.g && n.filter((v, i) => i === 0 || v[1] !== at.dc).map(([name, i]) => ({ name, vcb: jobs[i].vcb, ...this.g![i] })); }
   /** 目前畫面上的電性圖：探索頁兩張，其他頁一張 */
   private elViews(): [Plot, ElKey][] { return this.mode === 'explore' ? [[this.plots.dc, this.dash.dc], ...(this.dash.ac === 'd3' ? [] : [[this.plots.ac, this.dash.ac] as [Plot, ElKey]])] : [[this.elPlot, this.el]]; }
   private posViews(): [Plot, PosKey][] { return this.mode === 'explore' ? [[this.plots.dop, this.dash.dop], [this.plots.band, this.dash.band]] : [[this.posPlot, this.pos]]; }
@@ -199,7 +202,7 @@ export class App {
   private looks = LOOKS();
   private draw3d() { if (!this.in3d && this.mode !== 'teach' && this.mode !== 'qa') return; this.scene.compact = true; if (this.pt) this.scene.set(this.pt.dev, null, ['目前元件', this.refName], document.documentElement.dataset.theme === 'dark'); }
   /** 疊圖：每張圖記住自己疊了哪些項目（來源圖|系列名）與顏色位置 */
-  private picks: Record<string, Pick[]> = {}; private menu = h('div', { class: 'pick', role: 'dialog', 'aria-label': '選擇項目' }); private menuG: Group | null = null; private ctx: Partial<Record<Group, { key: string; base: Spec; items: Item[] }>> = {};
+  private picks: Record<string, Pick[]> = {}; private menu = menuBox(); private menuG: Group | null = null; private ctx: Partial<Record<Group, { key: string; base: Spec; items: Item[] }>> = {};
   private overlayInto(plot: Plot, key: string, base: Spec, cat: () => { key: string; title: string; spec: Spec }[]): Spec {
     const g = (Object.keys(this.plots) as Group[]).find((k) => this.plots[k] === plot); if (!g) return base;
     const items = catalog(cat().filter((c) => c.key !== key)); this.ctx[g] = { key, base, items }; if (this.menuG === g) this.drawMenu();
@@ -207,21 +210,14 @@ export class App {
   }
   private redraw(g: Group) { if (g === 'dop' || g === 'band') this.drawPos(); else this.drawEl(); this.drawMenu(); }
   private pick(g: Group, id: string, on: boolean) {
-    const c = this.ctx[g]; if (!c) return; let l = (this.picks[c.key] ?? []).filter((p) => p.id !== id);
-    if (on) { l = l.filter((p) => c.items.some((i) => i.id === p.id)); if (l.length >= MAX_PICK) return; let slot = 0; while (l.some((p) => p.slot === slot)) slot++; l.push({ id, slot }); }
+    const c = this.ctx[g]; if (!c) return; const l = togglePick(this.picks[c.key] ?? [], c.items, id, on); if (!l) return;
     this.picks[c.key] = l; store.set('picks', JSON.stringify(this.picks)); this.redraw(g);
   }
   private openMenu(g: Group | null) { this.menuG = g; if (!g) { this.menu.remove(); return; } this.plots[g].el.parentElement!.append(this.menu); this.drawMenu(); this.menu.scrollTop = 0; }
   private drawMenu() {
     const g = this.menuG, c = g && this.ctx[g]; if (!g || !c) return;
-    const top = this.menu.scrollTop, foc = (document.activeElement as HTMLElement | null)?.dataset?.pick, l = (this.picks[c.key] ?? []).filter((p) => c.items.some((i) => i.id === p.id)), id = `x:${c.key}`;
-    const row = (key: string, name: string, on: boolean, dis: boolean, set: (v: boolean) => void) => { const i = h('input', { type: 'checkbox', 'data-pick': key, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }); i.checked = on; i.disabled = dis; return h('label', { class: dis ? 'dis' : '' }, i, h('span', {}, rich(name))); };
-    const seen = new Set<string>(), own = c.base.series.filter((q: Series) => q.name && !seen.has(q.name) && !!seen.add(q.name)), full = l.length >= MAX_PICK, groups = [...new Set(c.items.map((i) => i.group))];
-    this.menu.replaceChildren(h('header', {}, h('b', {}, '選擇要畫的項目'), l.length ? h('button', { class: 'mini', onclick: () => { this.picks[c.key] = []; store.set('picks', JSON.stringify(this.picks)); this.redraw(g); } }, '清除疊加') : '', h('button', { class: 'mini', 'aria-label': '關閉選單', onclick: () => this.openMenu(null) }, '完成')),
-      ...groups.map((t) => h('fieldset', {}, h('legend', {}, '疊加：', rich(t)), ...c.items.filter((i) => i.group === t).map((i) => { const on = l.some((p) => p.id === i.id); return row(i.id, i.name, on, !on && (full || !canPick(c.base, l, c.items, i)), (v) => this.pick(g, i.id, v)); }))),
-      h('fieldset', {}, h('legend', {}, '這張圖原有的項目'), ...own.map((q) => row(`own|${keyOf(q)}`, q.name, isShown(id, q), false, (v) => { setShown(id, keyOf(q), v); this.redraw(g); }))),
-      h('p', { class: 'hint' }, c.items.length ? `單位不同的項目畫在右軸。一張圖最多兩種單位、疊加 ${MAX_PICK} 項；灰色項目需先取消其他單位的項目。` : 'Output curve 的橫軸是 V_CE，不能與其他圖疊加。'));
-    this.menu.scrollTop = top; if (foc) ([...this.menu.querySelectorAll('input')].find((x) => x.dataset.pick === foc) as HTMLInputElement | undefined)?.focus({ preventScroll: true });
+    const id = `x:${c.key}`, l = (this.picks[c.key] ?? []).filter((p) => c.items.some((i) => i.id === p.id)), seen = new Set<string>(), own = c.base.series.filter((q: Series) => q.name && !seen.has(q.name) && !!seen.add(q.name));
+    drawItemMenu(this.menu, { base: c.base, items: c.items, picks: l, own: own.map((q) => ({ key: keyOf(q), name: q.name, on: isShown(id, q) })), pick: (k, v) => this.pick(g, k, v), setOwn: (k, v) => { setShown(id, k, v); this.redraw(g); }, clear: l.length ? ['清除疊加', () => { this.picks[c.key] = []; store.set('picks', JSON.stringify(this.picks)); this.redraw(g); }] : null, close: () => this.openMenu(null) });
   }
   private seriesId(k: string) { return this.mode === 'explore' ? `x:${k}` : k; }
   private drawPos() { for (const [plot, k] of this.posViews()) this.drawPos1(plot, k); }
@@ -234,16 +230,16 @@ export class App {
   }
   private drawEl() { for (const [plot, k] of this.elViews()) this.drawEl1(plot, k); }
   private drawEl1(plot: Plot, key: ElKey) {
-    const t = EL_CHARTS.find((c) => c[0] === key)![1]; if (!this.g || (key === 'output' && !this.o)) return plot.message(t, '計算中…');
-    if (key === 'output' ? !this.o!.dev.length : !this.g.dev.some((r) => r.ok)) return plot.message(t, '未收斂：沒有可用的 sweep 結果。');
-    const c: ElCtx = { g: this.g, o: this.o, p: this.p, showRef: this.showRef, refName: this.refName, vbe: this.bias.vbe, vce: this.bias.vce, vcb: this.vcb(), ic: this.pt?.dev.ok ? this.pt.dev.metrics.ic : NaN, outMode: this.out, norm: this.norm }, s = elSpec(key, c);
+    const t = EL_CHARTS.find((c) => c[0] === key)![1], g = this.job(key).g; if (!g?.dev.length || (key === 'output' && !this.o)) return plot.message(t, '計算中…');
+    if (key === 'output' ? !this.o!.dev.length : !g.dev.some((r) => r.ok)) return plot.message(t, '未收斂：沒有可用的 sweep 結果。');
+    const ctx = (k: ElKey): ElCtx => { const q = this.job(k); return { g: q.g ?? { dev: [], ref: [] }, o: this.o, p: this.p, showRef: this.showRef, refName: this.refName, vbe: this.bias.vbe, vce: this.bias.vce, vcb: q.vcb, ic: this.pt?.dev.ok ? this.pt.dev.metrics.ic : NaN, outMode: this.out, norm: this.norm }; }, s = elSpec(key, ctx(key));
     if (key === 'tau') { const D = this.pt && delayOf(this.pt.dev); if (D) s.note = `目前 bias 最慢的是 ${D.top.name}：${fs(D.top.tau)}，占總 delay ${fs(D.total)} 的 ${pct(D.top.share)}。${advice(D)} ${s.note ?? ''}`; }
     if (key === 'fmax') { const H = this.pt?.dev.hf; if (H && isFinite(H.fmax)) s.note = `目前 bias f_max ${eng(H.fmax, 'Hz')}，同 parasitic 下 f_T ${eng(H.ft ?? NaN, 'Hz')}（「f_T」圖不含 parasitic 與 C_μ，因此較高）。${s.note ?? ''}`; }
-    const pts = key === 'output' ? this.o!.dev.flatMap((q) => q.pts) : this.g.dev, nr = pts.filter((q) => q.runaway).length, nc = pts.filter((q) => !q.ok && !q.runaway).length; if (nr) s.note = `⚠ 有 ${nr} 個 bias 點 thermal runaway（沒有 thermal steady state 解），不畫出。${s.note ?? ''}`;
+    const pts = key === 'output' ? this.o!.dev.flatMap((q) => q.pts) : g.dev, nr = pts.filter((q) => q.runaway).length, nc = pts.filter((q) => !q.ok && !q.runaway).length; if (nr) s.note = `⚠ 有 ${nr} 個 bias 點 thermal runaway（沒有 thermal steady state 解），不畫出。${s.note ?? ''}`;
     if (nc) s.note = `⚠ 有 ${nc} 個 bias 點未收斂，曲線在該處斷開。${s.note ?? ''}`;
-    else if (key !== 'output' && [...this.g.dev, ...(this.showRef ? this.g.ref : [])].some((r) => r.alt)) s.note = `△ 曲線中的突跳是 S 形 I–V（base punch-through 後的雙 steady state）：往上與往下 sweep 會得到不同解。${s.note ?? ''}`;
+    else if (key !== 'output' && [...g.dev, ...(this.showRef ? g.ref : [])].some((r) => r.alt)) s.note = `△ 曲線中的突跳是 S 形 I–V（base punch-through 後的雙 steady state）：往上與往下 sweep 會得到不同解。${s.note ?? ''}`;
     const axis = s.xLabel.startsWith('V_BE') ? 'vbe' as const : 'ic' as const;
-    plot.set(this.overlayInto(plot, key, s, () => (key === 'output' ? [] : EL_CHARTS.filter((v) => v[0] !== 'output').map(([k, title]) => ({ key: k, title, spec: elSpec(k, { ...c, axis }) })))), this.seriesId(key));
+    plot.set(this.overlayInto(plot, key, s, () => (key === 'output' ? [] : EL_CHARTS.filter((v) => v[0] !== 'output').map(([k, title]) => ({ key: k, title, spec: elSpec(k, { ...ctx(k), axis }) })))), this.seriesId(key));
   }
   private drawMetrics() {
     const d = this.pt?.dev; if (!d) return; const m = d.metrics, it: [string, string][] = d.ok ? [['I_C', eng(m.ic, 'A')], ['I_B', eng(m.ib, 'A')], ['β', isFinite(m.beta) ? m.beta.toPrecision(3) : '—'], ['V_A', eng(m.va, 'V')], ['τ_B', eng(m.tauB, 's')], ['f_T', eng(m.fT, 'Hz')], ...(this.mode === 'explore' ? [['f_max', eng(d.hf?.fmax ?? NaN, 'Hz')] as [string, string]] : []), ['R_B,sheet', `${eng(m.rbs, 'Ω')}/□`]] : [['狀態', d.runaway ? 'thermal runaway' : '未收斂']];
@@ -277,6 +273,6 @@ export class App {
     this.cur3d.textContent = `x ${x.toFixed(1)} nm・Ge ${(pr.ge[i] * 100).toFixed(1)}%・n ${e(pr.n[i])}・p ${e(pr.p[i])} cm⁻³・E ${pr.Ees[i].toFixed(1)} kV/cm`;
   }
   private csv() {
-    const b = new Blob(['\ufeff', this.mode === 'compare' ? this.cmp.csv() : toCsv(this.pt?.dev ?? null, this.g, this.o, this.preset.startsWith('d:') ? this.curName : this.preset ? `preset ${this.preset}` : 'custom', { name: this.refName, p: this.refParams() })], { type: 'text/csv;charset=utf-8' }), u = URL.createObjectURL(b), a = h('a', { href: u, download: `hbt-lab_VBE${this.bias.vbe.toFixed(3)}_VCE${this.bias.vce.toFixed(2)}.csv` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+    const b = new Blob(['\ufeff', this.mode === 'compare' ? this.cmp.csv() : toCsv(this.pt?.dev ?? null, this.csvSweeps(), this.o, this.preset.startsWith('d:') ? this.curName : this.preset ? `preset ${this.preset}` : 'custom', { name: this.refName, p: this.refParams() })], { type: 'text/csv;charset=utf-8' }), u = URL.createObjectURL(b), a = h('a', { href: u, download: `hbt-lab_VBE${this.bias.vbe.toFixed(3)}_VCE${this.bias.vce.toFixed(2)}.csv` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
   }
 }

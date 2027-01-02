@@ -1,5 +1,6 @@
 /** 版次的唯一來源；新版加在最前面，並同步 package.json 的 version（tests/version.test.ts 會檢查） */
 export const RELEASES: { v: string; date: string; notes: string }[] = [
+  { v: '1.21.0', date: '2027-01-02', notes: '比較頁可直接選 Ref. device：選擇畫面與比較頁上方都有下拉選單，清單外的元件選了會一併加入比較。Device body 設定改用下拉選單選調整項目、boron 形狀與 Ge 形狀；profile 圖固定在畫面上，拖動滑桿時即時更新，標出正在調整的位置，並以淡色虛線保留調整前的 profile。比較圖可用「選擇項目」自選要畫的項目；比較 2 項時畫法與「探索」相同，3 項以上時顏色代表元件，虛線一律為 ref.。Bias 視窗分成 DC（Gummel、Output）與 AC（f_T／f_max、Capacitance），AC 可使用自己的 V_BE 範圍與 V_CB。Parameter 視窗改為 Model & Parameter，分成兩類。' },
   { v: '1.20.0', date: '2027-01-02', notes: 'Base 的 boron profile 可選 Uniform、Graded、Retrograde、Gaussian、Triangular、Trapezoidal，換形狀時可保持總劑量或 peak 相同，求解器直接使用新剖面。Bias 視窗分成 Operating point、DC sweep 與 AC，列出並可調整實際的 sweep 條件。比較頁分成 Doping profile、DC、AC、列表四類，新增 Output、capacitance、τ_EC 與 boron 形狀比較。頁尾重新排序。' },
   { v: '1.19.0', date: '2027-01-02', notes: '比較頁重做：先選 Device body 或 Parameter & model，再到獨立畫面勾選要比的項目，最多 6 項並列，並可指定倍率的基準；原本的細項收在「更多比較」。左側改為 Device body、Bias、Parameter 三顆按鈕，各自開啟獨立視窗，手機上排在最上方。' },
   { v: '1.18.0', date: '2027-01-02', notes: '介面整理：元件結構集中到獨立的 Device body 設定畫面，由 Doping profile 圖的「設定」按鈕開啟，分 Subcollector、Collector、Base、Emitter，各有 Geometry 與 Content；新增 Emitter 與 Subcollector 厚度。選元件與「我的設計」也移到這裡。左側只留 Bias condition 與 Parameter 兩組。修正手機頁尾「係數與來源」被底部分頁列擋住。介面與內容的專有名詞一律改用英文。' },

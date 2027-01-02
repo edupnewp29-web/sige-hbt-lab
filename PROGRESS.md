@@ -50,6 +50,12 @@
 - 疊圖：`catalog`／`compose`（`src/charts/defs.ts`）把其他圖的系列併入目前的 `Spec`；單位由 `yLabel` 括號內文字與 log/linear 判斷。位置圖彼此可疊，電性圖除 output 外彼此可疊（`ElCtx.axis` 換成目前圖的橫軸）。
 - 選擇存在 localStorage（`hbtlab.picks`），「重設」清除。疊加項目用獨立的五色（`--x1`～`--x5`）。
 
+## v1.21.0（2027-01-02，只在本機，未推送）
+- 比較圖改由 `posSpec`、`elSpec` 產生（`src/compare/charts.ts` 的 `cmpSpec`），與探索頁共用曲線定義、疊加項目與選單（`src/ui/itemMenu.ts`）。另加 τ_EC 合計與 C_in 合計。
+- Sweep 分三類（`sweepKind`：dc、ft、cap），`sweepPlan` 合併條件相同的 sweep。Worker 的 gummel 與 cmp 改為回傳多組結果；CSV 在 AC 條件不同時另列區段。
+- Device body 設定的圖由 `bodySpec` 與 `paramPts` 產生，只用參數，不需要求解結果。
+- 求解器與 preset 沒有改動。
+
 ## v1.20.0（2027-01-02，只在本機，未推送）
 - Boron 形狀：`nbShape`、`nbPk`、`nbPos`、`nbW` 四個欄位；定義在 `src/physics/material.ts` 的 `baseDoping`，換算與提示在 `src/physics/base.ts`。v1.19.0 以前的設計沒有這四個欄位，讀取時視為 log-linear，結果不變。
 - Mesh 在 boron 的 peak 與轉折處加密，base contact 放在 peak；neutral base 另要求淨電荷小於 Na/2（只用於 peak 形狀）。六個 preset 與 log-linear 漸變 base 的結果在改動前後逐位元相同。

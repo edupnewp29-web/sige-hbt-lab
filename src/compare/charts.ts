@@ -1,57 +1,77 @@
-import { dopingLines, regions } from '../charts/defs';
-import type { Series, Spec } from '../charts/plot';
-import type { DeviceParams } from '../physics/params';
+import { catalog, COL, compose, elSpec, EL_CHARTS, posSpec, POS_CHARTS, regions, type ElKey, type Item, type Pick, type PosKey } from '../charts/defs';
+import { keyOf, refKey, visible, type Series, type Spec } from '../charts/plot';
+import type { Bias, DeviceParams } from '../physics/params';
+import { sweepKind, type SweepKind } from '../physics/sweep';
 import type { OutCurve, PointResult, SweepRow } from '../solver/jobs';
 import type { CmpGroup } from './items';
 /** 一項比較結果；順序決定顏色 */
-export interface CmpRow { id: string; name: string; p: DeviceParams; color: string; pt: PointResult | null; g: SweepRow[] | null; /** V_BE 固定為 operating point 的 output curve */ o?: OutCurve | null }
+export interface CmpRow { id: string; name: string; p: DeviceParams; color: string; pt: PointResult | null; g: SweepRow[] | null; /** f_T 類與 capacitance 的 sweep；沒有時同 g */ gf?: SweepRow[] | null; gc?: SweepRow[] | null; /** V_BE 固定為 operating point 的 output curve */ o?: OutCurve | null }
 export const CMP_COL = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--x1)'];
 /** 顏色跟著項目：留下的項目不換色，新項目取第一個沒用到的顏色 */
 export function colors(ids: string[], old: ReadonlyMap<string, string>): string[] {
   const used = new Set(ids.map((k) => old.get(k)).filter(Boolean)), free = CMP_COL.filter((c) => !used.has(c)); return ids.map((k) => old.get(k) ?? free.shift()!);
 }
-export const POS = [['ge', 'Ge profile'], ['dop', 'Doping'], ['band', 'Band diagram'], ['np', 'n／p'], ['field', 'E-field']] as const;
-export const EL = [['gummel', 'Gummel'], ['beta', 'β'], ['out', 'Output'], ['tj', 'T_j'], ['ft', 'f_T'], ['fmax', 'f_max'], ['cap', 'Capacitance'], ['tau', 'τ_EC']] as const;
-export type PosK = (typeof POS)[number][0]; export type ElK = (typeof EL)[number][0];
+export type ChartK = PosKey | ElKey;
 /** 比較頁的分類；每類左右各一張圖，列表只有表格 */
 export const CATS = [['dop', 'Doping profile'], ['dc', 'DC'], ['ac', 'AC'], ['list', '列表']] as const;
 export type Cat = (typeof CATS)[number][0];
-export const SLOTS: Record<Exclude<Cat, 'list'>, [readonly (PosK | ElK)[], readonly (PosK | ElK)[]]> = { dop: [['dop', 'ge'], ['band', 'np', 'field']], dc: [['gummel'], ['beta', 'out', 'tj']], ac: [['ft', 'fmax'], ['cap', 'tau']] };
-export const isPos = (k: PosK | ElK): k is PosK => POS.some((v) => v[0] === k);
+export const SLOTS: Record<Exclude<Cat, 'list'>, [readonly ChartK[], readonly ChartK[]]> = { dop: [['dop', 'ge'], ['band', 'np', 'field', 'recomb', 'charge']], dc: [['gummel', 'ibp'], ['beta', 'output', 'tj']], ac: [['ft', 'fmax'], ['cap', 'tau']] };
+export const isPos = (k: ChartK): k is PosKey => POS_CHARTS.some((v) => v[0] === k);
+export const chartName = (k: ChartK) => [...POS_CHARTS, ...EL_CHARTS].find((v) => v[0] === k)![1];
 /** 元件結構相同時，Ge 與 doping 圖沒有比較意義 */
-export const posList = (g: CmpGroup) => POS.filter((c) => g === 'body' || (c[0] !== 'ge' && c[0] !== 'dop'));
+export const hasChart = (g: CmpGroup, k: ChartK) => g === 'body' || (k !== 'ge' && k !== 'dop');
 /** 橫軸以 E-B junction 為 0；厚度懸殊時以最薄元件的 4 倍為限 */
 export function cmpRange(ps: DeviceParams[], all: boolean): { x: [number, number]; cut: boolean } {
   const end = (p: DeviceParams) => p.Wb + p.Wc + p.Wsub; if (all) return { x: [-Math.max(...ps.map((p) => p.We)), Math.max(...ps.map(end))], cut: false };
   const own = ps.map((p) => Math.min(end(p), p.Wb + 1.6 * Math.max(25, 0.7 * p.Wb))), hi = Math.max(...own), cap = 4 * Math.min(...own);
   return { x: [-Math.min(25, Math.max(...ps.map((p) => p.We))), Math.min(hi, cap)], cut: hi > cap };
 }
-/** 兩條線共用一個圖例：第二條不命名，跟著第一條開關 */
-const pair = (r: CmpRow, a: Omit<Series, 'name' | 'color'>, b: Omit<Series, 'name' | 'color'>, n1: string, n2: string): Series[] => [{ ...a, name: r.name, key: r.id, tip: `${r.name} ${n1}`, color: r.color }, { ...b, name: '', tip: `${r.name} ${n2}`, color: r.color, dash: '5 3', width: 1.6 }];
-const one = (r: CmpRow, a: Omit<Series, 'name' | 'color'>): Series => ({ ...a, name: r.name, key: r.id, color: r.color });
-export function cmpPos(k: PosK, rows: CmpRow[], base: CmpRow, all: boolean): Spec {
-  const L = rows.filter((r) => r.pt?.ok), R = cmpRange(rows.map((r) => r.p), all), at = (r: CmpRow, x: ArrayLike<number>) => Float64Array.from(x, (v) => v - r.p.We), pr = (r: CmpRow) => r.pt!.profile;
-  const c = { xLabel: '距 E-B junction（nm）', x: R.x, positional: true, fx: (v: number) => `${v.toFixed(1)} nm`, height: 270, regions: regions(base.p).map((q) => ({ ...q, x0: q.x0 - base.p.We, x1: q.x1 - base.p.We })) };
-  const note = (t = '') => [t, rows.length > 1 && rows.some((r) => r.p.Wb !== base.p.Wb || r.p.Wc !== base.p.Wc) ? `底色分區為「${base.name}」。` : '', R.cut ? '較厚的元件超出範圍，按「顯示全元件」可看全部。' : ''].join('') || undefined;
-  switch (k) {
-    case 'ge': return { ...c, title: 'Ge profile', yLabel: 'Ge（%）', y: [0, 40], series: L.map((r) => one(r, { x: at(r, pr(r).x), y: Float64Array.from(pr(r).ge, (v) => v * 100) })), note: note() };
-    case 'dop': return { ...c, title: 'Doping profile', yLabel: '|Nd − Na|（cm⁻³）', ylog: true, note: note('實線為 n-type，虛線為 p-type base。'), series: L.flatMap((r) => { const d = dopingLines(r.p, pr(r).x), s = (q: typeof d.nd) => ({ x: at(r, q.x), y: q.y, drops: q.drops.map((v) => ({ x: v.x - r.p.We, y: v.y })) }); return pair(r, s(d.nd), s(d.na), 'Nd', 'Na'); }) };
-    case 'band': return { ...c, title: 'Band diagram', yLabel: '能量（eV）', note: note('實線為 Ec，虛線為 Ev。'), series: L.flatMap((r) => pair(r, { x: at(r, pr(r).x), y: pr(r).Ec }, { x: at(r, pr(r).x), y: pr(r).Ev }, 'Ec', 'Ev')) };
-    case 'np': return { ...c, title: 'Electron／hole 濃度', yLabel: '濃度（cm⁻³）', ylog: true, minDecades: 14, note: note('實線為 electron，虛線為 hole。'), series: L.flatMap((r) => pair(r, { x: at(r, pr(r).x), y: pr(r).n }, { x: at(r, pr(r).x), y: pr(r).p }, 'n', 'p')) };
-    case 'field': return { ...c, title: 'Electrostatic field', yLabel: 'Electric field（kV/cm）', note: note('負值代表把 electron 推向 collector。'), series: L.map((r) => one(r, { x: at(r, pr(r).xm), y: pr(r).Ees })) };
-  }
+export interface CmpCtx { bias: Bias; /** 各類 sweep 固定的 V_CB */ vcb: Record<SweepKind, number>; all: boolean }
+/** 這張圖使用的 sweep 結果 */
+export const rowsFor = (r: CmpRow, k: SweepKind) => (k === 'ft' ? r.gf ?? r.g : k === 'cap' ? r.gc ?? r.g : r.g);
+/** 一張圖選了哪些項目：own 為圖本身的項目（沒有時用預設），add 為由其他圖疊加的項目 */
+export interface CmpSel { own?: string[]; add?: Pick[] }
+/** 3 項以上並列時線很多，只預設顯示主要項目 */
+const MAIN: Partial<Record<ChartK, string[]>> = { band: ['Ec', 'Ev'], field: ['electrostatic field −dψ/dx'], fmax: ['含 parasitic 假設'], cap: ['C_in 合計'], tau: ['τ_EC 合計'] };
+const REF = refKey(''), plain = (k: string) => (k.endsWith(REF) ? k.slice(0, -REF.length) : k);
+/** 線旁的短標籤 */
+const short = (n: string) => ({ 'Ge（%，右軸）': 'Ge', 'n-type（Nd）': 'Nd', 'p-type（Na）': 'Na', 'electrostatic field −dψ/dx': 'electrostatic', 'band grading 造成（只作用於 electron）': 'band grading', '只含 intrinsic r_b 與 C_μ（上限）': 'intrinsic', '含 parasitic 假設': '含 parasitic' })[n] ?? n.replace('（右軸）', '');
+/** 「探索」頁的同一張圖；ref 為 null 時只畫一個元件 */
+function explore(k: ChartK, r: CmpRow, ref: CmpRow | null, c: CmpCtx, axis?: 'vbe' | 'ic'): Spec {
+  if (isPos(k)) return posSpec(k, { dev: r.pt!, ref: ref?.pt ?? null, refName: ref?.name ?? '', zoom: c.all ? 'all' : 'base' });
+  const w = sweepKind(k), g = { dev: rowsFor(r, w) ?? [], ref: (ref && rowsFor(ref, w)) ?? [] }, s = elSpec(k, { g, o: { dev: r.o ? [r.o] : [], ref: ref?.o ? [ref.o] : [] }, p: ref?.p.selfHeat ? ref.p : r.p, showRef: !!ref, refName: ref?.name ?? '', vbe: c.bias.vbe, vce: c.bias.vce, vcb: c.vcb[w], ic: r.pt?.ok ? r.pt.metrics.ic : NaN, outMode: 'vbe', norm: false, axis });
+  if (k === 'output') s.series = s.series.map((q) => ({ ...q, label: undefined, name: q.ref ? q.name : r.name }));
+  if (k !== 'tau' && k !== 'cap') return s;
+  // 各元件先比合計，再看各段
+  const name = k === 'tau' ? 'τ_EC 合計' : 'C_in 合計', f = (q: SweepRow) => (k === 'cap' ? q.cin * 1e15 : q.tau.length ? q.tau.reduce((a, b) => a + b, 0) * 1e12 : NaN), X = (l: SweepRow[]) => l.map((q) => (axis === 'vbe' ? q.vbe : q.ic * 1e3));
+  return { ...s, series: [{ name, color: COL.z, x: X(g.dev), y: g.dev.map(f), width: 2.4 }, ...(ref ? [{ name: `${name}（${ref.name}）`, key: refKey(name), color: COL.z, x: X(g.ref), y: g.ref.map(f), ref: true, width: 1.8 }] : []), ...s.series] };
 }
-export function cmpEl(k: ElK, rows: CmpRow[], vbe: number, vcb: number): Spec {
-  const L = rows.filter((r) => r.g), cb = `V_CB 固定 ${vcb.toFixed(2)} V`, V = (r: CmpRow) => r.g!.map((q) => q.vbe), I = (r: CmpRow) => r.g!.map((q) => q.ic * 1e3), ln = (X: (r: CmpRow) => number[], f: (q: SweepRow) => number) => L.map((r) => one(r, { x: X(r), y: r.g!.map(f) }));
-  const v = { xLabel: 'V_BE（V）', marks: [{ x: vbe, label: '目前 bias' }], height: 270 }, i = { xLabel: 'I_C（mA，1 µm²）', xlog: true, x: [1e-3, 20] as [number, number], height: 270 };
-  switch (k) {
-    case 'gummel': return { ...v, title: `Gummel plot（${cb}）`, yLabel: '電流（A，1 µm²）', ylog: true, note: '實線為 I_C，虛線為 I_B。', series: L.flatMap((r) => pair(r, { x: V(r), y: r.g!.map((q) => q.ic) }, { x: V(r), y: r.g!.map((q) => q.ib) }, 'I_C', 'I_B')) };
-    case 'beta': return { ...i, x: [1e-5, 20], title: `β 對 I_C（${cb}）`, yLabel: 'β = I_C/I_B', ylog: true, series: ln(I, (q) => q.beta) };
-    case 'out': { const Q = rows.filter((r) => r.o); return { xLabel: 'V_CE（V）', height: 270, title: `Output curve（V_BE 固定 ${vbe.toFixed(3)} V）`, yLabel: 'I_C（mA，1 µm²）', series: Q.map((r) => one(r, { x: r.o!.pts.map((q) => q.vce), y: r.o!.pts.map((q) => q.ic * 1e3) })), note: Q.some((r) => r.o!.pts.some((q) => q.runaway)) ? '曲線中斷處為 thermal runaway。' : '沒有 avalanche breakdown。' }; }
-    case 'cap': return { ...v, title: `Input capacitance（${cb}）`, yLabel: 'C_in（fF，1 µm²）', ylog: true, series: ln(V, (q) => q.cin * 1e15), note: '含 diffusion 與 depletion 兩部分；不含 parasitic。' };
-    case 'tau': return { ...i, title: `Total delay τ_EC 對 I_C（${cb}）`, yLabel: 'τ_EC（ps）', ylog: true, series: ln(I, (q) => (q.tau.length ? q.tau.reduce((a, b) => a + b, 0) * 1e12 : NaN)), note: '各段 delay 的數值在「列表」。' };
-    case 'ft': return { ...i, title: `1D intrinsic f_T 對 I_C（${cb}）`, yLabel: 'f_T（GHz）', series: ln(I, (q) => q.fT / 1e9), note: 'Quasi-static，不含 parasitic RC、base resistance 與 2D 效應，不能預測實際製程。' };
-    case 'fmax': return { ...i, title: `f_max 對 I_C（${cb}）`, yLabel: 'f_max（GHz）', series: ln(I, (q) => (q.hf?.fmax ?? NaN) / 1e9), note: '含 parasitic 教學假設值，非量測值；各元件使用同一組假設。' };
-    case 'tj': return { ...v, title: `Junction temperature T_j（${cb}）`, yLabel: 'T_j（K）', y: L.every((r) => r.g!.every((q) => !(q.tj > 301))) ? [295, 310] : undefined, series: ln(V, (q) => q.tj), note: L.some((r) => r.p.selfHeat) ? '曲線中斷處為 thermal runaway。' : '沒有任何一項開啟 self-heating，全部固定 300 K。' };
+const usable = (k: ChartK, r: CmpRow) => (isPos(k) ? !!r.pt?.ok : k === 'output' ? !!r.o : !!rowsFor(r, sweepKind(k))?.some((q) => q.ok));
+/** 剛好 2 項且都有結果時，畫法與「探索」相同：顏色代表物理量，實線為元件，虛線為 ref. */
+export const pairOf = (k: ChartK, rows: CmpRow[], ref: CmpRow) => (rows.length === 2 && rows.every((r) => usable(k, r)) ? rows.find((r) => r !== ref)! : null);
+/** 這張圖本身的項目、可疊加的項目，以及目前選取的內容；選單與圖共用 */
+export function cmpItemsOf(k: ChartK, rows: CmpRow[], ref: CmpRow, c: CmpCtx, sel: CmpSel): { base: Spec; own: { key: string; name: string; on: boolean }[]; items: Item[] } {
+  const r = pairOf(k, rows, ref) ?? rows.find((v) => usable(k, v))!, base = explore(k, r, null, c), on = new Set(sel.own ?? (pairOf(k, rows, ref) ? undefined : MAIN[k]) ?? base.series.map(keyOf));
+  return { base, own: k === 'output' ? [] : base.series.filter((q) => q.name).map((q) => ({ key: keyOf(q), name: q.name, on: on.has(keyOf(q)) })), items: others(k, r, null, c, base) };
+}
+function others(k: ChartK, r: CmpRow, ref: CmpRow | null, c: CmpCtx, base: Spec): Item[] {
+  if (k === 'output') return []; const axis = base.xLabel.startsWith('V_BE') ? 'vbe' as const : 'ic' as const, list: readonly (readonly [ChartK, string])[] = isPos(k) ? POS_CHARTS : EL_CHARTS.filter((v) => v[0] !== 'output');
+  return catalog(list.filter((v) => v[0] !== k).map(([key, title]) => ({ key, title, spec: explore(key, r, ref, c, axis) })));
+}
+/** 比較圖。remove：點圖例移除疊加的項目 */
+export function cmpSpec(k: ChartK, rows: CmpRow[], ref: CmpRow, c: CmpCtx, sel: CmpSel = {}, remove: (id: string) => void = () => {}): Spec | null {
+  const L = rows.filter((r) => usable(k, r)); if (!L.length) return null;
+  const pair = pairOf(k, rows, ref), chosen = k === 'output' ? undefined : sel.own ?? (pair ? undefined : MAIN[k]), keep = (q: Series) => !chosen || chosen.includes(plain(keyOf(q))), add = sel.add ?? [];
+  const build = (r: CmpRow, f: CmpRow | null) => { const b = explore(k, r, f, c), s = { ...b, series: visible(b.series, keep) }; return add.length ? compose(s, add.flatMap((p) => [p, { ...p, id: `${p.id}${REF}` }]), others(k, r, f, c, b), (id) => remove(plain(id))) : s; };
+  if (pair) {
+    const s = build(pair, ref), t = (s.note ?? '').replace(`虛線為「${ref.name}」，以`, '以').replace(`虛線為${ref.name}。`, '').replaceAll('目前元件', `「${pair.name}」`).replaceAll('對照元件', 'ref. ');
+    return { ...s, height: 270, marks: s.marks?.map((m) => ({ ...m, label: m.label.replace('對照', 'Ref.') })), note: `實線為「${pair.name}」，虛線為 ref.「${ref.name}」。${t}` };
   }
+  const all = L.map((r) => ({ r, s: build(r, null) })), z = all[0].s, pos = isPos(k), R = pos ? cmpRange(rows.map((r) => r.p), c.all) : null, ys = all.map((v) => v.s.y), mv = (r: CmpRow, x: number) => (pos ? x - r.p.We : x);
+  const series = all.flatMap(({ r, s }, n) => { const isRef = r === ref, many = new Set(s.series.map((q) => q.name).filter(Boolean)).size > 1; let nm = '';
+    return s.series.map((q, i): Series => { nm = q.name || nm; const t = k === 'output' ? 'I_C' : short(nm); return { ...q, x: pos ? Float64Array.from(q.x, (x) => mv(r, x)) : q.x, drops: q.drops?.map((d) => ({ x: mv(r, d.x), y: d.y })), name: i ? '' : r.name, key: i ? undefined : r.id, tip: many ? `${r.name} ${t}` : r.name, color: r.color, ref: isRef, dash: undefined, width: isRef ? 1.8 : i ? 1.6 : 2.2, fill: false, off: false, remove: undefined, label: many && !n && q.name ? t : undefined }; }); });
+  const hot = L.some((r) => r.p.selfHeat), own = k === 'dop' ? '' : k === 'tj' ? (hot ? '曲線中斷處為 thermal runaway。' : '沒有任何一項開啟 self-heating，全部固定 300 K。') : k === 'output' ? (hot ? '曲線中斷處為 thermal runaway。' : '沒有 avalanche breakdown。') : z.note ?? '';
+  const note = [L.includes(ref) ? `虛線為 ref.「${ref.name}」。` : '', pos && rows.some((r) => r.p.Wb !== ref.p.Wb || r.p.Wc !== ref.p.Wc) ? `底色分區為「${ref.name}」。` : '', R?.cut ? '較厚的元件超出範圍，按「顯示全元件」可看全部。' : '', own].join('');
+  return { ...z, series, note, height: 270, y2: z.y2 && { ...z.y2, color: COL.z }, y: ys.every((y) => y) ? [Math.min(...ys.map((y) => y![0])), Math.max(...ys.map((y) => y![1]))] : undefined, marks: z.xLabel.startsWith('I_C') ? undefined : z.marks,
+    ...(R ? { xLabel: '距 E-B junction（nm）', x: R.x, regions: regions(ref.p).map((q) => ({ ...q, x0: q.x0 - ref.p.We, x1: q.x1 - ref.p.We })) } : {}) };
 }

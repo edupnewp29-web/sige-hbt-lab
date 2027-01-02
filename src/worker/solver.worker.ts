@@ -49,10 +49,9 @@ async function run(r: Req) {
   switch (r.ch) {
     case 'point': doPoint(r); return;
     case 'gummel': {
-      const out = { dev: [], ref: [] } as NonNullable<Res['gummel']>;
-      if (!(await drain(r, gummelSweep(r.p, r.vcb, undefined, undefined, undefined, true, r.range), (v) => out.dev.push(v)))) return;
-      post({ id: r.id, ch: r.ch, done: false, gummel: out });
-      if (!(await drain(r, gummelSweep(r.ref, r.vcb, undefined, undefined, undefined, true, r.range), (v) => out.ref.push(v)))) return;
+      const out: NonNullable<Res['gummel']> = r.sweeps.map(() => ({ dev: [], ref: [] }));
+      for (const [i, q] of r.sweeps.entries()) { if (!(await drain(r, gummelSweep(r.p, q.vcb, undefined, undefined, undefined, true, q.range), (v) => out[i].dev.push(v)))) return; post({ id: r.id, ch: r.ch, done: false, gummel: out }); }
+      for (const [i, q] of r.sweeps.entries()) { if (!(await drain(r, gummelSweep(r.ref, q.vcb, undefined, undefined, undefined, true, q.range), (v) => out[i].ref.push(v)))) return; if (i < r.sweeps.length - 1) post({ id: r.id, ch: r.ch, done: false, gummel: out }); }
       post({ id: r.id, ch: r.ch, done: true, gummel: out }); return;
     }
     case 'output': {
@@ -65,7 +64,7 @@ async function run(r: Req) {
       const out: NonNullable<Res['cmp']> = { pt: [], g: r.ps.map(() => null), o: r.ps.map(() => null) };
       for (const p of r.ps) { out.pt.push(solvePoint(p, r.bias, true)); await tick(); if (stale(r)) return; urgent(); }
       post({ id: r.id, ch: r.ch, done: false, cmp: out });
-      for (const [i, p] of r.ps.entries()) { const g: SweepRow[] = []; if (!(await drain(r, gummelSweep(p, r.vcb, undefined, undefined, undefined, true, r.range), (v) => g.push(v)))) return; out.g[i] = g; post({ id: r.id, ch: r.ch, done: false, cmp: out }); }
+      for (const [i, p] of r.ps.entries()) { const g: SweepRow[][] = r.sweeps.map(() => []); for (const [n, q] of r.sweeps.entries()) if (!(await drain(r, gummelSweep(p, q.vcb, undefined, undefined, undefined, true, q.range), (v) => g[n].push(v)))) return; out.g[i] = g; post({ id: r.id, ch: r.ch, done: false, cmp: out }); }
       for (const [i, p] of r.ps.entries()) { let c: OutCurve | null = null; if (!(await drain(r, outputSweep(p, r.bias, 'vbe', r.vceMax, undefined, true), (v) => (c = v)))) return; out.o[i] = c; }
       post({ id: r.id, ch: r.ch, done: true, cmp: out });
       return;

@@ -13,7 +13,7 @@ export class Controls {
     r.addEventListener('input', () => { const v = log ? +(10 ** +r.value).toPrecision(2) : +r.value; last = v; n.value = f(v); on(v); });
     n.addEventListener('change', () => { const v = parseFloat(n.value); if (isFinite(v)) { last = Math.max(a, Math.min(b, v)); r.value = String(log ? Math.log10(last) : last); on(last); } n.value = f(last); });
     this.ctl.set(key, (v) => { if (v !== last) { last = v; r.value = String(log ? Math.log10(v) : v); if (document.activeElement !== n) n.value = f(v); } r.style.setProperty('--f', `${((+r.value - +r.min) / (+r.max - +r.min)) * 100}%`); });
-    return h('label', { class: 'row' }, h('span', { class: 'nm' }, rich(name)), h('span', { class: 'val' }, n, h('em', {}, unit)), r);
+    return h('label', { class: 'row', 'data-key': key }, h('span', { class: 'nm' }, rich(name)), h('span', { class: 'val' }, n, h('em', {}, unit)), r);
   }
   check(k: Flag, name: string) { const c = h('input', { type: 'checkbox', onchange: () => this.on({ [k]: c.checked }) }); this.chk.set(k, c); return h('label', { class: 'chk' }, c, name); }
   set(p: DeviceParams, b?: Bias, more?: Record<string, number>) {

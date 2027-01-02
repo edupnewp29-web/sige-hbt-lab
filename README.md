@@ -110,7 +110,13 @@ f_T 偏低是因為 drift-diffusion 不含 velocity overshoot，剖面也經過�
 - Base 的 boron 可選 Uniform、Graded、Retrograde（兩側濃度之間為 log-linear）、Gaussian、Triangular、Trapezoidal（由 peak、位置、FWHM 決定）。換形狀、位置或寬度時可保持總劑量或 peak 相同。
 - 求解器的 doping、mobility、bandgap narrowing 與 electric field 都使用所選剖面。Junction 為 abrupt，位置由厚度固定，不隨 boron 形狀移動；三種 peak 形狀的邊緣最低取 1e16 cm⁻³（本專案設定）。
 - Peak 超過 1e20 cm⁻³、C 側 boron 低於 collector doping 或 punch-through 時會提示。業界元件仍是等劑量的矩形剖面，沒有改成文獻的實際形狀。
-- 「Bias」視窗分成 Operating point、DC sweep（Gummel 與 β、Output curve）與 AC，列出實際的 bias 條件；sweep 範圍、固定的 V_CB、V_CE 終點與曲線間距都可調整。AC 為 quasi-static，沒有 frequency sweep。
+
+## 設定與比較的架構（v1.21.0）
+
+- **Device body**：用下拉選單選調整項目（Emitter、Base 的 width 與 boron、Base 的 Ge profile、Collector、Subcollector）。Profile 圖固定在畫面上，拖動時直接由參數重畫，不等求解；圓圈標出正在調整的位置，淡色虛線是開啟畫面或換元件時的 profile。
+- **Bias**：Operating point 之外分成 DC（Gummel、Output）與 AC（f_T／f_max、Capacitance）。AC 預設沿用 Gummel 的 sweep，也可自訂 V_BE 範圍與 V_CB；條件相同時只計算一次。AC 為 quasi-static，沒有 frequency sweep。
+- **Model & Parameter**：Model 是物理模型的開關，Parameter 是數值。
+- **比較頁**：可直接選 Ref. device，清單外的元件選了會一併加入。每張圖都可「選擇項目」。比較 2 項時與「探索」相同，顏色代表物理量，虛線為 ref.；3 項以上時顏色代表元件，虛線仍為 ref.。
 
 ## 選擇比較對象與我的設計（v1.14.0）
 
@@ -120,7 +126,7 @@ f_T 偏低是因為 drift-diffusion 不含 velocity overshoot，剖面也經過�
 
 ## Self-heating（v1.5.0）
 
-「Parameter」視窗的 self-heating 開關，預設關閉。開啟後求 T_j = 300 K + R_th·P 的穩態解，P = I_C·V_CE + I_B·V_BE。
+「Model & Parameter」視窗的 self-heating 開關，預設關閉。開啟後求 T_j = 300 K + R_th·P 的穩態解，P = I_C·V_CE + I_B·V_BE。
 
 - **假設**：整個元件均溫、單一固定 thermal resistance、環境 300 K。沒有 avalanche，高 V_CE 的結果不代表實際可操作。
 - **thermal resistance**：預設 3200 K/W，取自 Müller et al., IEEE Trans. Electron Devices 69, 4064 (2022) Table I 的 IHP SG13G2。該表未列元件尺寸，本 App 直接用於 1 µm²，屬近似；SG13G3Cu 的 thermal resistance 沒有找到公開值。
@@ -194,7 +200,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 ## 驗證結果
 
-2027-01-02 於 Windows 11、Node 24.24.0 執行。`npm test`：23 個檔案、206 項測試全數通過。
+2027-01-02 於 Windows 11、Node 24.24.0 執行。`npm test`：23 個檔案、234 項測試全數通過。
 
 | 檢查 | Preset A | Preset B | Preset C | 門檻 |
 |---|---|---|---|---|

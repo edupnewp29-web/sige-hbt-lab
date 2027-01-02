@@ -42,6 +42,10 @@ export function cmpItems(s: CmpState, p: DeviceParams, curName: string, look: (k
     const d = look(k); return d ? [{ id: k, name: d.name, p: withBody(p, d.p) }] : [];
   }).slice(0, MAX_CMP);
 }
+/** 指定 ref.；不在清單內的元件一併加入比較，已滿 6 項時不變 */
+export function setRef(s: CmpState, k: string, ids: string[]): CmpState {
+  if (ids.includes(k)) return { ...s, base: k }; return s.group === 'model' || ids.length >= MAX_CMP ? s : { ...s, body: [...s.body.filter((q) => ids.includes(q)), k], base: k };
+}
 /** 教學與提問的「目前元件對照元件」轉成選項；只差 parameter 或 model 時選 model */
 export function fromRef(s: CmpState, p: DeviceParams, ref: { name: string; p: DeviceParams }): CmpState {
   if (!sameBody(p, ref.p)) { const si = sameBody(noGe(p), ref.p); return { ...s, group: 'body', body: ['cur', si ? 'ge:none' : 'extra'], base: si ? 'ge:none' : 'extra', extra: si ? s.extra : { name: ref.name, p: { ...ref.p } } }; }
