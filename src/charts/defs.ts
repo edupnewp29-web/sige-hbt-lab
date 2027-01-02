@@ -43,11 +43,13 @@ export function paramPts(p: DeviceParams, key: string | null): { x: number; y: n
     case 'geE': case 'geOffE': return ge(1); case 'geC': case 'geOffC': return ge(2); case 'geRamp': return ge(0, 3); default: return [];
   }
 }
+/** 放大範圍一定包含正在調整的點（例如 Ge 終點延伸到 subcollector） */
+const withPts = (r: [number, number], pts: { x: number }[], L: number): [number, number] => [Math.min(r[0], ...pts.map((q) => Math.max(0, q.x - 5))), Math.max(r[1], ...pts.map((q) => Math.min(L, q.x + 5)))];
 /** Device body 設定畫面的剖面圖：只用參數畫，不需要求解結果。prev：調整前的元件，畫成淡色虛線，以 E-B junction 對齊；key：正在調整的參數 */
 export function bodySpec(p: DeviceParams, sel: Region, o: { prev?: DeviceParams | null; key?: string | null; height?: number } = {}): Spec {
   const b = o.prev ?? undefined, lines = (q: DeviceParams) => { const { je, jc } = junctions(q); return dopingLines(q, Array.from({ length: 119 }, (_, i) => je + ((jc - je) * (i + 1)) / 120)); };
   const d = lines(p), k = geKnots(p), v = [p, ...(b ? [b] : [])].flatMap((q) => [q.Ne, ...baseEdges(q), basePeak(q), q.Nc, q.Nsub]), dx = b ? p.We - b.We : 0, r = b && lines(b), old = (color: string, l: DopLine) => ({ name: '', color, x: l.x.map((x) => x + dx), y: l.y, drops: l.drops.map((q) => ({ x: q.x + dx, y: q.y })), ref: true, dim: true, width: 1.5 });
-  return { title: '目前的 profile', xLabel: '位置 x（nm）', yLabel: '|Nd − Na|（cm⁻³）', ylog: true, positional: true, fx: (q) => `${q.toFixed(1)} nm`, x: xRange(p, sel === 'base' ? 'base' : 'all', b), y: [10 ** Math.floor(Math.log10(Math.min(...v)) - 0.15), 10 ** Math.ceil(Math.log10(Math.max(...v)) + 0.05)], y2: { label: 'Ge（%）', range: [0, 40], color: COL.m }, regions: regions(p, sel), pts: paramPts(p, o.key ?? null), height: o.height ?? 200,
+  return { title: '目前的 profile', xLabel: '位置 x（nm）', yLabel: '|Nd − Na|（cm⁻³）', ylog: true, positional: true, fx: (q) => `${q.toFixed(1)} nm`, x: withPts(xRange(p, sel === 'base' ? 'base' : 'all', b), paramPts(p, o.key ?? null), junctions(p).L), y: [10 ** Math.floor(Math.log10(Math.min(...v)) - 0.15), 10 ** Math.ceil(Math.log10(Math.max(...v)) + 0.05)], y2: { label: 'Ge（%）', range: [0, 40], color: COL.m }, regions: regions(p, sel), pts: paramPts(p, o.key ?? null), height: o.height ?? 200,
     series: [{ name: 'Ge（%，右軸）', color: COL.m, x: k.map((q) => q[0]), y: k.map((q) => q[1] * 100), right: true, fill: true }, { name: 'n-type（Nd）', color: COL.e, ...d.nd }, { name: 'p-type（Na）', color: COL.h, ...d.na },
       ...(b && r ? [{ ...old(COL.e, r.nd), name: '調整前' }, old(COL.h, r.na), { name: '', color: COL.m, x: geKnots(b).map((q) => q[0] + dx), y: geKnots(b).map((q) => q[1] * 100), right: true, ref: true, dim: true, width: 1.5 }] : [])] };
 }

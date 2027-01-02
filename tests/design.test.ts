@@ -22,7 +22,7 @@ const MOVES: [string, 'base' | 'emitter' | 'collector' | 'sub', Partial<DevicePa
 test.each(MOVES)('拖動 %s：profile 圖與參數一致，標示點落在曲線上，調整前的線仍是原本的元件', (key, sel, ds) => {
   const prev = PRESETS.IHP; for (const d of ds) { const p = { ...prev, ...d }, s = bodySpec(p, sel, { prev, key }), j = junctions(p), [ge, nd, na, o1, o2, oGe] = s.series, dx = p.We - prev.We;
     for (let i = 0; i < na.x.length; i++) expect(na.y[i]).toBe(baseDoping(p, na.x[i])); expect(Array.from(ge.x, (x) => geFraction(p, x) * 100)).toEqual(Array.from(ge.y)); expect([nd.y[0], nd.y[4], nd.y[7]]).toEqual([p.Ne, p.Nc, p.Nsub]); expect(nd.x[7]).toBe(j.L);
-    const pts = paramPts(p, key); expect(pts.length).toBeGreaterThan(0); expect(s.pts).toEqual(pts);
+    const pts = paramPts(p, key); expect(pts.length).toBeGreaterThan(0); expect(s.pts).toEqual(pts); for (const q of pts) { expect(q.x).toBeGreaterThanOrEqual(s.x![0]); expect(q.x).toBeLessThanOrEqual(s.x![1]); }
     for (const q of pts) { const near = (v: number, w: number) => Math.abs(v / w - 1) < 1e-9; expect(q.right ? Math.abs(geFraction(p, q.x) * 100 - q.y) < 1e-9 : [p.Ne, p.Nc, p.Nsub, p.NbE, p.NbC].includes(q.y) || near(baseDoping(p, q.x), q.y), `${key} ${q.x}`).toBe(true); }
     expect(o1.name).toBe('調整前'); expect(o1.x[1]).toBe(j.je); expect([o1.y[0], o1.y[4]]).toEqual([prev.Ne, prev.Nc]); expect(Array.from(o2.y).every((v) => v === prev.NbE)).toBe(true); expect(Array.from(oGe.x, (x) => geFraction(prev, x - dx) * 100)).toEqual(Array.from(oGe.y));
     for (const q of [nd, na, o1, o2]) for (const y of Array.from(q.y)) if (isFinite(y)) { expect(y).toBeGreaterThanOrEqual(s.y![0]); expect(y).toBeLessThanOrEqual(s.y![1]); } }
