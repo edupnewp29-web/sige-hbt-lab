@@ -9,14 +9,18 @@ export const COL = { e: 'var(--s1)', h: 'var(--s2)', c: 'var(--s3)', d: 'var(--s
 export interface PosCtx { dev: PointResult; ref: PointResult | null; refName: string; zoom: 'base' | 'all'; /** 能帶圖疊上 0 V 熱平衡 */ zero?: boolean }
 export interface ElCtx { g: { dev: SweepRow[]; ref: SweepRow[] }; o: { dev: OutCurve[]; ref: OutCurve[] } | null; p: DeviceParams; showRef: boolean; refName: string; vbe: number; vce: number; vcb: number; ic: number; outMode: 'vbe' | 'ib'; norm: boolean; /** 疊圖時指定橫軸 */ axis?: 'vbe' | 'ic' }
 export const POS_CHARTS = [
-  ['band', 'Band diagram'], ['np', 'n／p'], ['ge', 'Ge profile'], ['dop', 'Doping＋Ge'], ['field', 'E-field'], ['recomb', 'Recombination'], ['charge', 'Δn／Δp（電容）'],
+  ['band', 'Band diagram'], ['np', 'n／p'], ['ge', 'Ge profile'], ['dop', 'Doping＋Ge'], ['field', 'E-field'], ['recomb', 'Recombination'], ['charge', 'Δn／Δp（capacitance）'],
 ] as const;
 export const EL_CHARTS = [
-  ['gummel', 'Gummel'], ['output', 'Output'], ['beta', 'β'], ['ft', 'f_T'], ['fmax', 'f_max'], ['cap', '電容'], ['tau', 'τ_EC 分解'], ['ibp', 'I_B 組成'], ['tj', 'T_j'],
+  ['gummel', 'Gummel'], ['output', 'Output'], ['beta', 'β'], ['ft', 'f_T'], ['fmax', 'f_max'], ['cap', 'Capacitance'], ['tau', 'τ_EC 分解'], ['ibp', 'I_B 組成'], ['tj', 'T_j'],
 ] as const;
 export type PosKey = (typeof POS_CHARTS)[number][0]; export type ElKey = (typeof EL_CHARTS)[number][0];
 
-export function regions(p: DeviceParams) { const j = junctions(p); return [{ x0: 0, x1: j.je, label: 'Emitter', tint: 'r-e' }, { x0: j.je, x1: j.jc, label: 'Base', tint: 'r-b' }, { x0: j.jc, x1: j.sub, label: 'Collector', tint: 'r-c' }, { x0: j.sub, x1: j.L, label: 'Sub', tint: 'r-s' }]; }
+/** 元件的四個區域，由左到右 */
+export const REGIONS = [{ key: 'emitter', name: 'Emitter', label: 'Emitter', tint: 'r-e' }, { key: 'base', name: 'Base', label: 'Base', tint: 'r-b' }, { key: 'collector', name: 'Collector', label: 'Collector', tint: 'r-c' }, { key: 'sub', name: 'Subcollector', label: 'Sub', tint: 'r-s' }] as const;
+export type Region = (typeof REGIONS)[number]['key'];
+/** sel：正在設定的區域，畫外框 */
+export function regions(p: DeviceParams, sel?: Region | null) { const j = junctions(p), x = [0, j.je, j.jc, j.sub, j.L]; return REGIONS.map((r, i) => ({ x0: x[i], x1: x[i + 1], label: r.label, tint: r.tint, sel: r.key === sel })); }
 /** 有對照元件時向右延伸到對照元件的 C-B junction，但最多 3 倍，避免目前元件被壓得太小；對照元件已平移到 E-B junction 對齊 */
 export function xRange(p: DeviceParams, zoom: 'base' | 'all', r?: DeviceParams): [number, number] {
   const j = junctions(p), d = r ? p.We - r.We : 0, q = junctions(r ?? p), L = Math.max(j.L, q.L + d); if (zoom === 'all') return [Math.min(0, d), L];
@@ -29,6 +33,12 @@ export function dopingLines(p: DeviceParams, mesh: ArrayLike<number>): { nd: Dop
   return { nd: { x: [0, je, je, jc, jc, sub, sub, L], y: [p.Ne, p.Ne, NaN, NaN, p.Nc, p.Nc, p.Nsub, p.Nsub], drops: [{ x: je, y: p.Ne }, { x: jc, y: p.Nc }] },
     na: { x: xb, y: xb.map((x) => baseDoping(p, x)), drops: [{ x: je, y: p.NbE }, { x: jc, y: p.NbC }] } };
 }
+/** Device body 設定畫面的剖面圖：只用參數畫，不需要求解結果 */
+export function bodySpec(p: DeviceParams, sel: Region): Spec {
+  const { je, jc } = junctions(p), d = dopingLines(p, Array.from({ length: 39 }, (_, i) => je + ((jc - je) * (i + 1)) / 40)), k = geKnots(p), v = [p.Ne, p.NbE, p.NbC, p.Nc, p.Nsub];
+  return { title: '目前的 profile', xLabel: '位置 x（nm）', yLabel: '|Nd − Na|（cm⁻³）', ylog: true, positional: true, fx: (q) => `${q.toFixed(1)} nm`, x: xRange(p, sel === 'base' ? 'base' : 'all'), y: [10 ** Math.floor(Math.log10(Math.min(...v)) - 0.15), 10 ** Math.ceil(Math.log10(Math.max(...v)) + 0.05)], y2: { label: 'Ge（%）', range: [0, 40], color: COL.m }, regions: regions(p, sel), height: 200,
+    series: [{ name: 'Ge（%，右軸）', color: COL.m, x: k.map((q) => q[0]), y: k.map((q) => q[1] * 100), right: true, fill: true }, { name: 'n-type（Nd）', color: COL.e, ...d.nd }, { name: 'p-type（Na）', color: COL.h, ...d.na }] };
+}
 export function posSpec(k: PosKey, c: PosCtx): Spec {
   const a = c.dev.profile, r = c.ref?.profile, p = c.dev.params, rp = c.ref?.params, dx = rp ? p.We - rp.We : 0, al = (x: ArrayLike<number>) => (dx ? Float64Array.from(x, (v) => v + dx) : x);
   const geo = !!rp && (['We', 'Wb', 'Wc', 'Wsub'] as const).some((k) => rp[k] !== p[k]), cap = (...t: (string | undefined)[]) => [...t, geo ? `虛線為「${c.refName}」，以 E-B junction 對齊；底色分區為目前元件。${c.zoom === 'base' && xRange(p, 'base', rp)[1] < p.We + rp!.Wb ? '對照元件較厚，超出範圍；按「顯示全元件」可看全部。' : ''}` : ''].filter(Boolean).join('') || undefined;
@@ -40,7 +50,7 @@ export function posSpec(k: PosKey, c: PosCtx): Spec {
     case 'band': { const e = c.zero ? c.dev.eq : undefined, z = e && { color: COL.z, x: e.x, width: 1.3 };
       // 疊 0 V 時線較多，對照元件的 quasi-Fermi level 預設隱藏（圖例可打開）
       const own = (s: Series[]) => (z ? s.map((v) => ({ ...v, off: v.ref })) : s);
-      return { ...base, title: 'Band diagram', yLabel: '能量（eV）', note: cap(z ? '灰線為目前元件在 0 V（V_BE = V_CE = 0、300 K）的熱平衡能帶，E_F 為 0 eV。' : undefined), series: [...(z && e ? [{ ...z, name: 'Ec（0 V）', y: e.Ec }, { ...z, name: 'Ev（0 V）', y: e.Ev }, { ...z, name: 'E_F（0 V）', y: e.x.map(() => 0), dash: '7 3 1.5 3' }] : []), ...mk('Ec', COL.e, (q) => q.Ec), ...mk('Ev', COL.h, (q) => q.Ev), ...own(mk('Efn', COL.c, (q) => q.Efn, undefined, '2 3')), ...own(mk('Efp', COL.m, (q) => q.Efp, undefined, '2 3'))], height: 270 }; }
+      return { ...base, title: 'Band diagram', yLabel: '能量（eV）', note: cap(z ? '灰線為目前元件在 0 V（V_BE = V_CE = 0、300 K）的 thermal equilibrium energy band，E_F 為 0 eV。' : undefined), series: [...(z && e ? [{ ...z, name: 'Ec（0 V）', y: e.Ec }, { ...z, name: 'Ev（0 V）', y: e.Ev }, { ...z, name: 'E_F（0 V）', y: e.x.map(() => 0), dash: '7 3 1.5 3' }] : []), ...mk('Ec', COL.e, (q) => q.Ec), ...mk('Ev', COL.h, (q) => q.Ev), ...own(mk('Efn', COL.c, (q) => q.Efn, undefined, '2 3')), ...own(mk('Efp', COL.m, (q) => q.Efp, undefined, '2 3'))], height: 270 }; }
     case 'np': return { ...base, title: 'Electron／hole 濃度', yLabel: '濃度（cm⁻³）', ylog: true, minDecades: 14, series: [...mk('n', COL.e, (q) => q.n), ...mk('p', COL.h, (q) => q.p)], height: 250 };
     case 'ge': return { ...base, title: 'Ge profile', yLabel: 'Ge（%）', series: mk('Ge', COL.m, scale((q) => q.ge, 100)), height: 200 };
     case 'dop': { const A = dopingLines(p, a.x), R = rp && r ? dopingLines(rp, r.x) : null, v = [p, ...(rp ? [rp] : [])].flatMap((q) => [q.Ne, q.NbE, q.NbC, q.Nc, q.Nsub]), lo = Math.min(...v), hi = Math.max(...v), pc = (q: typeof a) => q.ge.map((u) => u * 100);
@@ -50,11 +60,11 @@ export function posSpec(k: PosKey, c: PosCtx): Spec {
       { name: 'Ge（%，右軸）', color: COL.m, x: a.x, y: pc(a), right: true, fill: true },
       ...(r && hasGe(r) ? [{ name: `Ge（${c.refName}）`, key: refKey('Ge'), color: COL.m, x: al(r.x), y: pc(r), right: true, ref: true, width: 1.5 }] : []),
       ln(A.nd, 'n-type（Nd）', COL.e), ln(A.na, 'p-type（Na）', COL.h), ...(rd ? [rl(rd.nd, 'Nd', COL.e), rl(rd.na, 'Na', COL.h)] : [])], height: 220,
-      note: cap('Doping 為 abrupt junction 的矩形等效剖面，實際製程是漸變的。', hasGe(a) && out > 0 ? `Ge 依設定延伸進 collector ${+out.toFixed(1)} nm，可延後 C-B 處的能帶障壁。` : '', r && same ? `「${c.refName}」的 doping 與目前元件相同，不重複畫。` : '', r && !hasGe(r) ? `「${c.refName}」沒有 Ge。` : '') }; }
-    case 'field': return { ...base, title: 'Electric field 與 quasi-electric field', yLabel: '電場（kV/cm）', series: [...mk('靜電場 −dψ/dx', COL.e, (q) => q.Ees, (q) => q.xm), ...mk('band grading 造成（只作用於 electron）', COL.m, (q) => q.Eqn, (q) => q.xm)], height: 250,
-      note: cap('負值代表把 electron 推向 +x（collector）。band edge 含 BGN，junction 處的尖峰來自 BGN 突變。') };
+      note: cap('Doping 為 abrupt junction 的矩形等效 profile，實際製程是漸變的。', hasGe(a) && out > 0 ? `Ge 依設定延伸進 collector ${+out.toFixed(1)} nm，可延後 C-B 處的 band barrier。` : '', r && same ? `「${c.refName}」的 doping 與目前元件相同，不重複畫。` : '', r && !hasGe(r) ? `「${c.refName}」沒有 Ge。` : '') }; }
+    case 'field': return { ...base, title: 'Electric field 與 quasi-electric field', yLabel: 'Electric field（kV/cm）', series: [...mk('electrostatic field −dψ/dx', COL.e, (q) => q.Ees, (q) => q.xm), ...mk('band grading 造成（只作用於 electron）', COL.m, (q) => q.Eqn, (q) => q.xm)], height: 250,
+      note: cap('負值代表把 electron 推向 +x（collector）。Band edge 含 BGN，junction 處的尖峰來自 BGN 突變。') };
     case 'recomb': return { ...base, title: 'Recombination rate', yLabel: 'R（cm⁻³s⁻¹）', ylog: true, minDecades: 12, series: [...mk('SRH', COL.c, (q) => q.srh), ...mk('Auger', COL.d, (q) => q.aug)], height: 230, note: cap('只畫正值；reverse-biased 區為淨 generation（負值）不顯示。') };
-    case 'charge': return { ...base, title: 'ΔV_BE = 1 mV 引起的載子變化', yLabel: '濃度變化（cm⁻³）', series: [...mk('Δn', COL.e, (q) => q.dn), ...mk('Δp', COL.h, (q) => q.dp)], height: 240, note: cap('Δn ≈ Δp 重疊處是 diffusion（儲存）電荷；只有單一種載子的峰是 depletion region 邊界移動，也就是 depletion 電荷。') };
+    case 'charge': return { ...base, title: 'ΔV_BE = 1 mV 引起的 carrier 變化', yLabel: '濃度變化（cm⁻³）', series: [...mk('Δn', COL.e, (q) => q.dn), ...mk('Δp', COL.h, (q) => q.dp)], height: 240, note: cap('Δn ≈ Δp 重疊處是 diffusion（儲存）charge；只有單一種 carrier 的峰是 depletion region 邊界移動，也就是 depletion charge。') };
   }
 }
 export function elSpec(k: ElKey, c: ElCtx): Spec {
@@ -62,22 +72,22 @@ export function elSpec(k: ElKey, c: ElCtx): Spec {
   const vb = (r: SweepRow[]) => r.map((v) => v.vbe), ic = (r: SweepRow[]) => r.map((v) => v.ic * 1e3);
   const mk = (name: string, color: string, f: (r: SweepRow) => number, X0 = vb): Series[] => { const X = c.axis ? (c.axis === 'vbe' ? vb : ic) : X0; return [{ name, color, x: X(D), y: D.map(f) }, ...(R.length ? [{ name: `${name}（${c.refName}）`, key: refKey(name), color, x: X(R), y: R.map(f), ref: true, width: 1.5 }] : [])]; };
   const tx = c.axis === 'vbe' ? vb : ic;
-  const cb = `V_CB 固定 ${c.vcb.toFixed(2)} V`, icx = { xLabel: 'I_C（mA，1 µm²）', xlog: true, x: [1e-5, 20] as [number, number], marks: [{ x: c.ic * 1e3, label: '目前偏壓' }] };
+  const cb = `V_CB 固定 ${c.vcb.toFixed(2)} V`, icx = { xLabel: 'I_C（mA，1 µm²）', xlog: true, x: [1e-5, 20] as [number, number], marks: [{ x: c.ic * 1e3, label: '目前 bias' }] };
   switch (k) {
-    case 'gummel': return { title: `Gummel plot（${cb}）`, xLabel: 'V_BE（V）', yLabel: '電流（A，1 µm²）', ylog: true, series: [...mk('I_C', COL.e, (r) => r.ic), ...mk('I_B', COL.h, (r) => r.ib)], marks: [{ x: c.vbe, label: '目前偏壓' }], height: 260 };
+    case 'gummel': return { title: `Gummel plot（${cb}）`, xLabel: 'V_BE（V）', yLabel: '電流（A，1 µm²）', ylog: true, series: [...mk('I_C', COL.e, (r) => r.ic), ...mk('I_B', COL.h, (r) => r.ib)], marks: [{ x: c.vbe, label: '目前 bias' }], height: 260 };
     case 'beta': return { ...icx, title: `β 對 I_C（${cb}）`, yLabel: 'β = I_C/I_B', ylog: true, series: mk('β', COL.e, (r) => r.beta, ic), height: 240 };
     case 'ft': return { ...icx, x: [1e-3, 20], title: `1D intrinsic f_T 對 I_C（${cb}）`, yLabel: 'f_T（GHz）', series: mk('f_T', COL.e, (r) => r.fT / 1e9, ic), height: 240, note: 'Quasi-static，不含 parasitic RC、base resistance 與 2D 效應，不能預測實際製程。' };
-    case 'fmax': return { ...icx, x: [1e-3, 20], title: `f_max 對 I_C（${cb}）`, yLabel: 'f_max（GHz）', series: [...mk('含寄生假設', COL.e, (r) => (r.hf?.fmax ?? NaN) / 1e9, ic), ...mk('只含 intrinsic r_b 與 C_μ（上限）', COL.c, (r) => (r.hf?.fmaxI ?? NaN) / 1e9, ic)], height: 240,
-      note: `寄生為教學假設，非量測值：W_E ${GEO.we} µm、L_E ${GEO.le} µm × ${GEO.n}、外部 r_b ${GEO.rbx} Ω·µm、r_e ${GEO.re}、r_c ${GEO.rc} Ω·µm²、外部 C_BE 與 C_BC 各 ${GEO.cbex} fF/µm。` };
-    case 'cap': return { ...icx, x: [1e-3, 20], title: `輸入電容 ΔQ/ΔV_BE（${cb}）`, yLabel: '電容（fF，1 µm²）', ylog: true, series: [...mk('Diffusion', COL.e, (r) => r.cdiff * 1e15, ic), ...mk('Depletion', COL.h, (r) => r.cdep * 1e15, ic)], height: 240, note: '依 Cressler 12.3.3 的 regional analysis，用 Δn 與 Δp 是否重疊來分開。' };
+    case 'fmax': return { ...icx, x: [1e-3, 20], title: `f_max 對 I_C（${cb}）`, yLabel: 'f_max（GHz）', series: [...mk('含 parasitic 假設', COL.e, (r) => (r.hf?.fmax ?? NaN) / 1e9, ic), ...mk('只含 intrinsic r_b 與 C_μ（上限）', COL.c, (r) => (r.hf?.fmaxI ?? NaN) / 1e9, ic)], height: 240,
+      note: `Parasitic 為教學假設，非量測值：W_E ${GEO.we} µm、L_E ${GEO.le} µm × ${GEO.n}、外部 r_b ${GEO.rbx} Ω·µm、r_e ${GEO.re}、r_c ${GEO.rc} Ω·µm²、外部 C_BE 與 C_BC 各 ${GEO.cbex} fF/µm。` };
+    case 'cap': return { ...icx, x: [1e-3, 20], title: `輸入 capacitance ΔQ/ΔV_BE（${cb}）`, yLabel: 'Capacitance（fF，1 µm²）', ylog: true, series: [...mk('Diffusion', COL.e, (r) => r.cdiff * 1e15, ic), ...mk('Depletion', COL.h, (r) => r.cdep * 1e15, ic)], height: 240, note: '依 Cressler 12.3.3 的 regional analysis，用 Δn 與 Δp 是否重疊來分開。' };
     case 'tau': { const n = ['τ_E', 'τ_EB', 'τ_B', 'τ_BC', 'τ_C'], cs = [COL.c, COL.h, COL.e, COL.m, COL.d];
       return { ...icx, x: [1e-2, 20], title: 'τ_EC 各區貢獻', yLabel: '時間（ps）', ylog: true, minDecades: 5, series: n.flatMap((s, i) => [{ name: s, color: cs[i], x: tx(D), y: D.map((r) => (r.tau[i] ?? NaN) * 1e12) }, ...(R.length ? [{ name: '', color: cs[i], x: tx(R), y: R.map((r) => (r.tau[i] ?? NaN) * 1e12), ref: true, width: 1.2 }] : [])]), height: 260, note: `τ_EB、τ_BC 是 depletion region 充電時間。${R.length ? `虛線為${c.refName}。` : ''}` }; }
-    case 'ibp': return { title: `I_B 去了哪裡（${cb}）`, xLabel: 'V_BE（V）', yLabel: '電流（A，1 µm²）', ylog: true, minDecades: 9, series: [...mk('注入 emitter', COL.h, (r) => r.ibp[0]), ...mk('base 內復合', COL.e, (r) => r.ibp[1]), ...mk('collector 內復合', COL.c, (r) => r.ibp[2])], marks: [{ x: c.vbe, label: '目前偏壓' }], height: 250 };
-    case 'tj': return { title: `接面溫度 T_j（${cb}）`, xLabel: 'V_BE（V）', yLabel: 'T_j（K）', series: mk('T_j', COL.h, (r) => r.tj), marks: [{ x: c.vbe, label: '目前偏壓' }], height: 250, y: [...D, ...R].every((r) => !(r.tj > 301)) ? [295, 310] : undefined, note: c.p.selfHeat ? `T_j = 300 K + R_th·P，R_th = ${c.p.rth.toPrecision(3)} K/W，整個元件均溫。曲線中斷處為熱失控。` : '自發熱目前關閉，元件固定 300 K。請在左側「自發熱」開啟。' };
+    case 'ibp': return { title: `I_B 去了哪裡（${cb}）`, xLabel: 'V_BE（V）', yLabel: '電流（A，1 µm²）', ylog: true, minDecades: 9, series: [...mk('injection emitter', COL.h, (r) => r.ibp[0]), ...mk('Base 內 recombination', COL.e, (r) => r.ibp[1]), ...mk('Collector 內 recombination', COL.c, (r) => r.ibp[2])], marks: [{ x: c.vbe, label: '目前 bias' }], height: 250 };
+    case 'tj': return { title: `Junction temperature T_j（${cb}）`, xLabel: 'V_BE（V）', yLabel: 'T_j（K）', series: mk('T_j', COL.h, (r) => r.tj), marks: [{ x: c.vbe, label: '目前 bias' }], height: 250, y: [...D, ...R].every((r) => !(r.tj > 301)) ? [295, 310] : undefined, note: c.p.selfHeat ? `T_j = 300 K + R_th·P，R_th = ${c.p.rth.toPrecision(3)} K/W，整個元件溫度均勻。曲線中斷處為 thermal runaway。` : 'Self-heating 目前關閉，元件固定 300 K。請在左側「Self-heating」開啟。' };
     case 'output': {
       const nf = (o: OutCurve) => (c.norm ? 1 / (o.pts.find((q) => Math.abs(q.vce - 1) < 0.01)?.ic || NaN) : 1e3);
       const conv = (l: OutCurve[], ref: boolean): Series[] => l.map((o, i) => ({ name: i === 0 ? (ref ? c.refName : '目前元件') : '', key: i === 0 && ref ? refKey('') : undefined, color: ref ? COL.h : COL.e, x: o.pts.map((q) => q.vce), y: o.pts.map((q) => q.ic * nf(o)), ref, width: i === 2 ? 2.4 : 1.4, label: ref || c.norm ? undefined : o.label.replace('I_B ', '') }));
-      return { title: c.outMode === 'vbe' ? 'Output curve（固定 V_BE）' : 'Output curve（固定 I_B）', xLabel: 'V_CE（V）', yLabel: c.norm ? 'I_C／I_C(V_CE = 1 V)' : 'I_C（mA，1 µm²）', series: [...conv(c.o?.dev ?? [], false), ...conv(c.showRef ? c.o?.ref ?? [] : [], true)], marks: [{ x: c.vce, label: '目前 V_CE' }], height: 260, y: c.norm && !c.p.selfHeat ? [0, 1.4] : undefined, note: c.p.selfHeat ? (c.outMode === 'vbe' ? '含自發熱：V_CE 越大功率越高，溫度上升使 I_C 繼續增加；曲線中斷處為熱失控。' : '含自發熱：I_B 目標取 300 K 的解，因此開與關的 I_B 相同。β 隨溫度下降時，I_C 會隨 V_CE 下降。') : undefined };
+      return { title: c.outMode === 'vbe' ? 'Output curve（固定 V_BE）' : 'Output curve（固定 I_B）', xLabel: 'V_CE（V）', yLabel: c.norm ? 'I_C／I_C(V_CE = 1 V)' : 'I_C（mA，1 µm²）', series: [...conv(c.o?.dev ?? [], false), ...conv(c.showRef ? c.o?.ref ?? [] : [], true)], marks: [{ x: c.vce, label: '目前 V_CE' }], height: 260, y: c.norm && !c.p.selfHeat ? [0, 1.4] : undefined, note: c.p.selfHeat ? (c.outMode === 'vbe' ? '含 self-heating：V_CE 越大功率越高，溫度上升使 I_C 繼續增加；曲線中斷處為 thermal runaway。' : '含 self-heating：I_B 目標取 300 K 的解，因此開與關的 I_B 相同。β 隨溫度下降時，I_C 會隨 V_CE 下降。') : undefined };
     }
   }
 }
@@ -86,7 +96,7 @@ export interface Item { id: string; chart: string; group: string; name: string; 
 export interface Pick { id: string; slot: number }
 export const MAX_PICK = 5;
 const unitOf = (s: Spec) => `${s.yLabel.match(/（([^（）]+)）/)?.[1] ?? s.yLabel}|${s.ylog ? 'log' : 'lin'}`;
-const PREFIX: Record<string, string> = { fmax: 'f_max ', cap: '電容 ', ibp: 'I_B ' };
+const PREFIX: Record<string, string> = { fmax: 'f_max ', cap: 'capacitance ', ibp: 'I_B ' };
 export function catalog(charts: { key: string; title: string; spec: Spec }[]): Item[] {
   return charts.flatMap(({ key, title, spec }) => { const out: Item[] = [];
     for (const q of spec.series) { if (q.right) continue; if (q.name) out.push({ id: `${key}|${keyOf(q)}`, chart: key, group: title, name: `${PREFIX[key] ?? ''}${q.name}`, unit: unitOf(spec), log: !!spec.ylog, label: spec.yLabel, minDecades: spec.minDecades, list: [q] }); else out.at(-1)?.list.push(q); }

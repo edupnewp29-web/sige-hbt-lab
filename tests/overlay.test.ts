@@ -4,7 +4,7 @@ import { PRESETS } from '../src/physics/params';
 import { gummelSweep, solvePoint } from '../src/solver/jobs';
 const P = PRESETS.IHP, dev = solvePoint(P, { vbe: 0.85, vce: 1.25 }, true), pc = { dev, ref: null, refName: 'Si BJT', zoom: 'base' as const, zero: true }, none = () => {};
 const pos = (key: string) => catalog(POS_CHARTS.filter((c) => c[0] !== key).map(([k, title]) => ({ key: k, title, spec: posSpec(k, pc) })));
-test('能帶圖疊 n 與 Ge：不同單位放右軸，資料原樣不變；第三種單位不能加', () => {
+test('Band diagram 疊 n 與 Ge：不同單位放右軸，資料原樣不變；第三種單位不能加', () => {
   const base = posSpec('band', pc), items = pos('band'), n = items.find((i) => i.id === 'np|n')!, ge = items.find((i) => i.chart === 'ge')!, dop = items.find((i) => i.chart === 'dop')!;
   const picks = [{ id: n.id, slot: 0 }]; expect(canPick(base, picks, items, dop)).toBe(true); expect(canPick(base, picks, items, ge)).toBe(false);
   const s = compose(base, [...picks, { id: ge.id, slot: 1 }], items, none), add = s.series.slice(base.series.length);

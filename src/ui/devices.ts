@@ -52,7 +52,7 @@ function twice(text: string, ask: string, run: () => void) {
 export class DesignBox {
   readonly el = h('div', { class: 'designs' }); private msg = h('p', { class: 'hint', role: 'status' }); private rows = h('div'); private inp = h('input', { type: 'text', maxlength: MAX_NAME, placeholder: '設計名稱', 'aria-label': '設計名稱', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.isComposing) this.save(); } }); private edit = ''; private cur = '';
   constructor(private s: DesignStore, private get: () => DeviceParams, private onLoad: (k: string) => void) {
-    this.el.append(h('div', { class: 'd-save' }, this.inp, h('button', { class: 'mini', onclick: () => this.save() }, '儲存目前參數')), this.msg, this.rows, h('p', { class: 'hint' }, '只存元件參數，不含偏壓。資料只在這個瀏覽器，換裝置看不到；清除網站資料後會消失。'));
+    this.el.append(h('div', { class: 'd-save' }, this.inp, h('button', { class: 'mini', onclick: () => this.save() }, '儲存目前參數')), this.msg, this.rows, h('p', { class: 'hint' }, '只存元件參數，不含 bias。資料只在這個瀏覽器，換裝置看不到；清除網站資料後會消失。'));
     if (s.bad) this.say(`有 ${s.bad} 筆儲存的資料格式不正確，已略過。`); else this.say(''); s.onChange(() => this.draw()); this.draw();
   }
   private say(t: string, bad = true) { this.msg.hidden = !t; this.msg.textContent = t; this.msg.classList.toggle('bad', bad); }

@@ -41,7 +41,7 @@ $env:PATH = "$PWD\.tools\node;$env:PATH"
 | 模式 | 內容 |
 |---|---|
 | 探索 | 調整參數與偏壓，並列看 Doping profile、Band diagram、DC、AC 四張主圖；每張可切換同類的圖（位置圖共 7 種、電性圖共 9 種） |
-| 比較 | 分別選「目前元件」與「對照元件」：業界、教學、同結構 Si BJT、自發熱關閉、我的設計或釘選元件；列出倍率、f_T 三種比法與延遲對照，同結構時另列低注入解析式；Ge 形狀總表 |
+| 比較 | 分別選「目前元件」與「對照元件」：業界、教學、同結構 Si BJT、self-heating 關閉、我的設計或釘選元件；列出倍率、f_T 三種比法與延遲對照，同結構時另列低注入解析式；Ge 形狀總表 |
 | 教學 | 9 步，從 NPN 符號到 Kirk effect |
 | 電路 | 六個電路的電路圖、指標、最大限制排序；元件來源可切換 |
 | 我的提問 | 讀教科書時問過的問題：教科書說法、推論（分開標示）、本 App 實算、一鍵重現 |
@@ -50,7 +50,7 @@ $env:PATH = "$PWD\.tools\node;$env:PATH"
 
 ## 物理模型
 
-- 1D Poisson、electron continuity、hole continuity；300 K（可選自發熱，見下）；Boltzmann statistics；完全游離。
+- 1D Poisson、electron continuity、hole continuity；300 K（可選 self-heating，見下）；Boltzmann statistics；完全游離。
 - 通量為含 band edge 與 density of states 的 heterojunction Scharfetter–Gummel 形式。令
 
 $$
@@ -90,18 +90,18 @@ $$
 | 1D peak f_T（V_CE 1.25 V） | 432 GHz（15 mA/µm²） | 1D BTE 約 650 GHz（約 20 mA/µm²，讀圖） |
 | 零偏壓 intrinsic R_B,sheet | 2.69 kΩ/□ | 2.5–2.9 kΩ/□（[Rücker & Heinemann 2018](https://doi.org/10.1088/1361-6641/aade64)，Table 1） |
 
-f_T 偏低是因為 drift-diffusion 不含 velocity overshoot，剖面也經過簡化。它與 SG13G3Cu 的 470 GHz 相近只是巧合，因為實測值含本模型沒有的寄生與自發熱。
+f_T 偏低是因為 drift-diffusion 不含 velocity overshoot，剖面也經過簡化。它與 SG13G3Cu 的 470 GHz 相近只是巧合，因為實測值含本模型沒有的寄生與 self-heating。
 
 ## 其他業界元件（v1.13.0）
 
-「參數」面板另有兩個由公開論文的圖換算的元件，選用時偏壓同樣設為 V_BE 0.85 V、V_CE 1.25 V。逐項數值、性質與來源在 [`src/content/foundries.ts`](src/content/foundries.ts)，網頁頁尾也有同樣的表。
+「Device body 設定」另有兩個由公開論文的圖換算的元件，選用時偏壓同樣設為 V_BE 0.85 V、V_CE 1.25 V。逐項數值、性質與來源在 [`src/content/foundries.ts`](src/content/foundries.ts)，網頁頁尾也有同樣的表。
 
 | preset | 剖面來源 | 1D peak f_T（V_CE 1.25 V） | 文獻實測 f_T／f_max、BV_CEO |
 |---|---|---|---|
 | GF：GlobalFoundries 9HP | [Davidović et al.](https://www.osti.gov/servlets/purl/1535766) Fig. 4(c)，依 9HP 量測校正的 TCAD 結構 | 363 GHz（13 mA/µm²） | 300／360 GHz、1.7 V |
 | IFX：Infineon DOTFIVE | [Kamrani 博士論文](https://publications.rwth-aachen.de/record/699408) Fig. 2.5，SIMS | 283 GHz（9 mA/µm²） | 240／380 GHz、1.5 V（10 mA/µm²） |
 
-- 兩者都不是公司公布的製程剖面；IFX 是開發階段元件，不是量產的 B11HFC。Emitter 濃度與厚度、熱阻為推估或沿用 IHP 的值。
+- 兩者都不是公司公布的製程剖面；IFX 是開發階段元件，不是量產的 B11HFC。Emitter 濃度與厚度、thermal resistance 為推估或沿用 IHP 的值。
 - 1D 計算不含寄生，所以比實測高屬預期。沒有為了接近文獻而調整參數。本 App 不計算 BV_CEO。
 - STMicroelectronics、Tower、NXP、TSMC 找不到可用的公開垂直剖面，因此只在頁尾列規格與原因，沒有做成 preset。
 
@@ -111,14 +111,14 @@ f_T 偏低是因為 drift-diffusion 不含 velocity overshoot，剖面也經過�
 - 「我的設計」把目前參數命名儲存（最多 20 組，不含偏壓），可改名、更新、刪除。資料存在瀏覽器的 localStorage，不會上傳，換裝置看不到。讀取時逐欄檢查型別與範圍，不合的整筆略過。
 - 兩個元件厚度不同時，位置圖把對照元件平移到 E-B junction 對齊，底色分區為目前元件，並標出對照元件的 C-B junction。
 
-## 自發熱（self-heating，v1.5.0）
+## Self-heating（v1.5.0）
 
-左側「自發熱」開關，預設關閉。開啟後求 T_j = 300 K + R_th·P 的穩態解，P = I_C·V_CE + I_B·V_BE。
+左側「Self-heating」開關，預設關閉。開啟後求 T_j = 300 K + R_th·P 的穩態解，P = I_C·V_CE + I_B·V_BE。
 
-- **假設**：整個元件均溫、單一固定熱阻、環境 300 K。沒有 avalanche，高 V_CE 的結果不代表實際可操作。
-- **熱阻**：預設 3200 K/W，取自 Müller et al., IEEE Trans. Electron Devices 69, 4064 (2022) Table I 的 IHP SG13G2。該表未列元件尺寸，本 App 直接用於 1 µm²，屬近似；SG13G3Cu 的熱阻沒有找到公開值。
+- **假設**：整個元件均溫、單一固定 thermal resistance、環境 300 K。沒有 avalanche，高 V_CE 的結果不代表實際可操作。
+- **thermal resistance**：預設 3200 K/W，取自 Müller et al., IEEE Trans. Electron Devices 69, 4064 (2022) Table I 的 IHP SG13G2。該表未列元件尺寸，本 App 直接用於 1 µm²，屬近似；SG13G3Cu 的 thermal resistance 沒有找到公開值。
 - **溫度模型**：Eg(T)、v_sat(T) 依 Sze & Ng 3rd ed.；多數載子 mobility 用 Arora 溫度指數；少數載子沿用同一組指數（教學假設）；SRH lifetime、Auger、BGN 與 ΔEg 視為不隨溫度變化。
-- **求解**：由 300 K 往上找溫度最低的穩態解。到 500 K 仍無解時標為熱失控，不當成收斂。
+- **求解**：由 300 K 往上找溫度最低的穩態解。到 500 K 仍無解時標為 thermal runaway，不當成收斂。
 - **f_T 與 V_A 指標**在固定 T_j 下計算；output curve 才包含熱回饋。
 
 IHP 預設、V_BE 0.85 V、V_CE 1.25 V：
@@ -129,7 +129,7 @@ IHP 預設、V_BE 0.85 V、V_CE 1.25 V：
 | I_C | 9.75 mA | 19.1 mA |
 | β | 2436 | 431 |
 
-抽樣檢查：1,725 組隨機元件與偏壓（熱阻 100–20,000 K/W）0 組未收斂，168 組判為熱失控；其中 286 組另以逐溫度掃描比對，全部吻合。
+抽樣檢查：1,725 組隨機元件與偏壓（thermal resistance 100–20,000 K/W）0 組未收斂，168 組判為 thermal runaway；其中 286 組另以逐溫度掃描比對，全部吻合。
 
 ## 電路分頁（v1.6.0）
 
@@ -187,7 +187,7 @@ Arora、Dziewior、Caughey 的數值依常用文獻值填入，**這次沒有逐
 
 ## 驗證結果
 
-2027-01-01 於 Windows 11、Node 24.24.0 執行。`npm test`：19 個檔案、130 項測試全數通過。
+2027-01-02 於 Windows 11、Node 24.24.0 執行。`npm test`：20 個檔案、142 項測試全數通過。
 
 | 檢查 | Preset A | Preset B | Preset C | 門檻 |
 |---|---|---|---|---|

@@ -36,8 +36,8 @@ const fail = (status: string): Lna => ({ ok: false, status, gain: NaN, nf: NaN, 
 export function lna(h: Hbt, S: LnaSet, fixed?: { iIn: number; iOut: number }): Lna {
   const w = 2 * Math.PI * S.f0, n = new Net(S.f0), B = n.node(), O = n.node(); core(n, h, S, B, O); const t = n.twoPort(B, O), np = noiseParams(t);
   // gain 目標：輸入與輸出互相影響，疊代求 simultaneous conjugate match
-  let Ys = np.Yopt; if (S.goal === 'gain') { for (let k = 0; k < 200; k++) { const YL = conj(yout(t.Y, Ys)); if (YL.re <= 0) break; const nx = conj(yin(t.Y, YL)); if (nx.re <= 0) return fail('輸入端呈現負電阻，無法做 conjugate match；請加大 L_E 或改用 noise match'); Ys = scale(add(Ys, nx), 0.5); } }
-  const Yo = yout(t.Y, Ys); if (Yo.re <= 0) return fail('輸出端呈現負電阻（可能自激）：請加大 L_E 或降低偏壓電流');
+  let Ys = np.Yopt; if (S.goal === 'gain') { for (let k = 0; k < 200; k++) { const YL = conj(yout(t.Y, Ys)); if (YL.re <= 0) break; const nx = conj(yin(t.Y, YL)); if (nx.re <= 0) return fail('輸入端呈現 negative resistance，無法做 conjugate match；請加大 L_E 或改用 noise match'); Ys = scale(add(Ys, nx), 0.5); } }
+  const Yo = yout(t.Y, Ys); if (Yo.re <= 0) return fail('輸出端呈現 negative resistance（可能自激）：請加大 L_E 或降低 bias 電流');
   const inp = lSections(Ys, w), out = lSections(conj(Yo), w); if (!inp.length || !out.length) return fail('找不到 matching 解');
   let best: { d: LnaDesign; m: number } | null = null;
   for (let i = 0; i < inp.length; i++) for (let j = 0; j < out.length; j++) {
@@ -49,7 +49,7 @@ export function lna(h: Hbt, S: LnaSet, fixed?: { iIn: number; iOut: number }): L
   const d = best!.d, p = lnaPoint(h, S, d, S.f0), cut = p.s21 - 3.0103, g = (f: number) => lnaPoint(h, S, d, f).s21 - cut;
   const edge = (dir: 1 | -1) => { let a = S.f0; for (let k = 1; k <= 120; k++) { const b = S.f0 * (1 + dir * k * 0.01); if (b < S.f0 * 0.05 || b > S.f0 * 2) break; if (g(b) < 0) { let lo = a, hi = b; for (let q = 0; q < 30; q++) { const m = (lo + hi) / 2; if (g(m) < 0) hi = m; else lo = m; } return { f: (lo + hi) / 2, e: false }; } a = b; } return { f: a, e: true }; };
   const lo = edge(-1), hi = edge(1);
-  return { ok: true, status: p.s11 > 0 || p.s22 > 0 ? '⚠ |S11| 或 |S22| > 1：呈現負電阻，會自激' : !(p.K >= 1) ? '△ K < 1：在某些負載下可能自激' : '✓ K ≥ 1：f0 處無條件穩定', d, gain: p.s21, nf: p.nf, nfmin: p.nfmin, nfminDev: dB10(np.Fmin), bw: hi.f - lo.f, flo: lo.f, fhi: hi.f, edge: lo.e || hi.e, power: h.ic * S.vcc, K: p.K, s11: p.s11, s22: p.s22, parts: p.parts, miller: miller(h, S) };
+  return { ok: true, status: p.s11 > 0 || p.s22 > 0 ? '⚠ |S11| 或 |S22| > 1：呈現 negative resistance，會自激' : !(p.K >= 1) ? '△ K < 1：在某些 load 下可能自激' : '✓ K ≥ 1：f0 處無條件穩定', d, gain: p.s21, nf: p.nf, nfmin: p.nfmin, nfminDev: dB10(np.Fmin), bw: hi.f - lo.f, flo: lo.f, fhi: hi.f, edge: lo.e || hi.e, power: h.ic * S.vcc, K: p.K, s11: p.s11, s22: p.s22, parts: p.parts, miller: miller(h, S) };
 }
 /** Miller effect 的經典比較：同一個電阻負載、1 GHz（相位可忽略），看 Q1 的 base → collector 電壓增益與等效輸入電容；反向隔離取 f0 */
 export const MILLER_RL = 100;

@@ -9,4 +9,4 @@ test('S 形 I–V：上掃與下掃得到兩個守恆解，折返點仍收斂', 
   for (let k = 98; k >= 90; k -= 2) s = d.solve({ vbe: k / 100, vce: k / 100 + 2 }, s);
   const c = d.currents(s); expect(s.converged).toBe(true); expect(Math.abs(c.kcl / c.ic)).toBeLessThan(1e-10); expect(c.ic / up.get(90)!).toBeGreaterThan(2);
 });
-test('極端參數、最高偏壓 V_BE 1 V、V_CE 3 V 收斂', () => { const d = new Device(p), s = d.solve({ vbe: 1, vce: 3 }); expect(s.converged).toBe(true); expect(s.altPath).toBe(true); });
+test('極端參數、最高 bias V_BE 1 V、V_CE 3 V 收斂', () => { const d = new Device(p), s = d.solve({ vbe: 1, vce: 3 }); expect(s.converged).toBe(true); expect(s.altPath).toBe(true); });

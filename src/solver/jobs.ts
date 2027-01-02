@@ -22,7 +22,7 @@ function dev(p: DeviceParams): { d: Device; s: State | null; op?: Op; eq?: Point
   if (!c) { c = { d: new Device(p), s: null }; cache.set(k, c); if (cache.size > 12) cache.delete(cache.keys().next().value!); }
   return c;
 }
-const RUN = `熱失控：到 ${T_MAX} K 仍找不到熱穩態解（輸入功率持續大於散熱）`;
+const RUN = `Thermal runaway：到 ${T_MAX} K 仍找不到 thermal steady state 解（輸入功率持續大於散熱）`;
 export function solvePoint(p: DeviceParams, b: Bias, ac = false): PointResult {
   const c = dev(p); let d = c.d, s: State, runaway = false, heat = '';
   const near = (q?: Bias) => !!q && Math.abs(q.vbe - b.vbe) + Math.abs(q.vce - b.vce) < 0.6;
@@ -56,7 +56,7 @@ export function solvePoint(p: DeviceParams, b: Bias, ac = false): PointResult {
   let pk = 0; for (let i = d.iB; i < N - 1; i++) pk = Math.max(pk, -Ees[i]);
   let f1 = d.iC; while (f1 < N - 2 && -Ees[f1] > 0.05 * pk) f1++;
   c1 = Math.max(c1, f1);
-  return { ok: s.converged, runaway, status: runaway ? RUN : s.converged ? `已收斂（${s.method}，殘差 ${s.residual.toExponential(1)}）${s.altPath ? '・由飽和側求得，此偏壓可能有多重穩態解' : ''}${heat}` : `未收斂（殘差 ${s.residual.toExponential(1)}）`, metrics: m, params: p, hf: ac && ss ? highFreq(d, s, true) : undefined, eq: ac ? c.eq : undefined,
+  return { ok: s.converged, runaway, status: runaway ? RUN : s.converged ? `已收斂（${s.method}，residual ${s.residual.toExponential(1)}）${s.altPath ? '・由 saturation 側求得，此 bias 可能有 multiple steady states 解' : ''}${heat}` : `未收斂（residual ${s.residual.toExponential(1)}）`, metrics: m, params: p, hf: ac && ss ? highFreq(d, s, true) : undefined, eq: ac ? c.eq : undefined,
     profile: { x: d.x, ge: d.ge, dop: d.dop, nie: d.nie, ...bd, n, p: h, xm, Ees, Eqn, jn, jp, srh, aug, dn: ss?.ok ? ss.regional.dn : zero, dp: ss?.ok ? ss.regional.dp : zero, depE: [d.x[e0], m.nb.xE], depC: [m.nb.xC, d.x[c1]] } };
 }
 /** V_CB 固定的 Gummel sweep；generator 讓 worker 可在每點之間檢查是否已過期 */

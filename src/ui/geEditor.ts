@@ -27,11 +27,11 @@ export class GeEditor {
     this.p = p; const j = junctions(p), pad = Math.max(Math.min(35, p.Wb + 8), p.Wb * 0.4); if (this.drag < 0) this.dom = [Math.max(0, j.je - Math.max(pad, p.geRamp - p.geOffE + 5)), Math.min(j.L, j.jc + Math.max(pad, p.geOffC + p.geRamp + 5))];
     const k = geKnots(p), X = (v: number) => this.X(v).toFixed(1), Y = (v: number) => this.Y(v).toFixed(1), f = document.activeElement?.getAttribute('data-k');
     let s = ''; for (const g of [0, 0.1, 0.2, 0.3, 0.4]) s += `<line class="grid" x1="${M.l}" x2="${W - M.r}" y1="${Y(g)}" y2="${Y(g)}"/><text class="tick" x="${M.l - 4}" y="${+Y(g) + 4}" text-anchor="end">${Math.round(g * 100)}%</text>`;
-    s += `<rect class="r-x" x="${M.l}" y="${Y(GE_MAX)}" width="${W - M.l - M.r}" height="${+Y(GE_TRUST) - +Y(GE_MAX)}"/><text class="tick" x="${M.l + 4}" y="${+Y(GE_TRUST) - 4}">外插</text>`;
+    s += `<rect class="r-x" x="${M.l}" y="${Y(GE_MAX)}" width="${W - M.l - M.r}" height="${+Y(GE_TRUST) - +Y(GE_MAX)}"/><text class="tick" x="${M.l + 4}" y="${+Y(GE_TRUST) - 4}">extrapolation</text>`;
     s += `<rect class="r-b" x="${X(j.je)}" y="${M.t}" width="${+X(j.jc) - +X(j.je)}" height="${H - M.t - M.b}"/><text class="reg-t" x="${(+X(j.je) + +X(j.jc)) / 2}" y="${M.t + 10}" text-anchor="middle">Base</text>`;
     for (const [v, n] of [[j.je, 'E-B'], [j.jc, 'C-B']] as [number, string][]) s += `<text class="tick" x="${X(v)}" y="${H - 8}" text-anchor="middle">${n} ${v}</text>`;
     s += `<path d="M${X(this.dom[0])} ${Y(0)}${k.map((v) => `L${X(v[0])} ${Y(v[1])}`).join('')}L${X(this.dom[1])} ${Y(0)}" fill="none" stroke="var(--s5)" stroke-width="2.2"/>`;
-    const nm = ['emitter 側 ramp', 'emitter 側 Ge', 'collector 側 Ge', 'collector 側 ramp'];
+    const nm = ['Emitter 側 ramp', 'Emitter 側 Ge', 'Collector 側 Ge', 'Collector 側 ramp'];
     k.forEach((v, i) => (s += `<circle data-k="${i}" tabindex="0" role="slider" aria-label="${nm[i]}" aria-valuetext="${v[0].toFixed(0)} nm，${(v[1] * 100).toFixed(1)}%" class="knob" cx="${X(v[0])}" cy="${Y(v[1])}" r="${i === 1 || i === 2 ? 7 : 5}"/>`));
     this.svg.innerHTML = s;
     this.svg.querySelectorAll('circle').forEach((c, i) => c.addEventListener('keydown', (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 0.005], ArrowDown: [0, -0.005] }[e.key]; if (d) { e.preventDefault(); this.move(i, k[i][0] + d[0], k[i][1] + d[1]); } }));

@@ -10,13 +10,13 @@ export interface Vco { ok: boolean; status: string; margin: number; fosc: number
 const BAD = (status: string, x: Partial<Vco> = {}): Vco => ({ ok: false, status, margin: NaN, fosc: NaN, ctank: NaN, cdev: NaN, gneg: NaN, gtank: NaN, rp: NaN, amp: NaN, limited: false, pn: NaN, power: NaN, ...x });
 export function vco(h: Hbt, S: VcoSet, ctank?: number): Vco {
   const w0 = 2 * Math.PI * S.f0, a0 = pairY(h, S, S.f0), cdev = a0.b / w0, C = ctank ?? -(a0.b + coil(S, S.f0).b) / w0;
-  if (!(C > 0)) return BAD('元件與 buffer 的電容已超過 f0 允許的總電容：請減小 L 或縮小元件', { cdev, ctank: C });
+  if (!(C > 0)) return BAD('元件與 buffer 的 capacitance 已超過 f0 允許的總 capacitance：請減小 L 或縮小元件', { cdev, ctank: C });
   const im = (f: number) => pairY(h, S, f).b + coil(S, f).b + 2 * Math.PI * f * C;
   let fosc = NaN; for (let k = 0; k < 200 && isNaN(fosc); k++) for (const s of [1, -1]) { const a = S.f0 * (1 + s * k * 0.004), b = S.f0 * (1 + s * (k + 1) * 0.004); if (b > 0 && im(a) * im(b) <= 0) { let lo = a, hi = b; const sg = Math.sign(im(a)) || 1; for (let q = 0; q < 50; q++) { const m = (lo + hi) / 2; if (im(m) * sg > 0) lo = m; else hi = m; } fosc = Math.abs(im(a)) < 1e-14 ? a : (lo + hi) / 2; break; } }
-  if (isNaN(fosc)) return BAD('在 f0 附近找不到諧振頻率');
+  if (isNaN(fosc)) return BAD('在 f0 附近找不到 resonance frequency');
   const y = pairY(h, S, fosc), g = coil(S, fosc).g, margin = -y.g / g, it = 2 * h.ic, rp = 1 / g;
   // 方波切換 I_tail/2 流過差動 R_p，基波振幅 (2/π)·I_tail·R_p；超過 vmax 時由電壓限制
   const a = (2 / Math.PI) * it * rp, amp = Math.min(a, S.vmax), ps = (amp * amp) / (2 * rp);
   const pn = 10 * Math.log10(((2 * S.F * KB * h.T) / ps) * (1 + (fosc / (2 * S.Q * S.df)) ** 2)), start = margin > 1;
-  return { ok: true, status: start ? (margin < 2 ? '△ 可起振，但餘裕低於常用的 2 倍' : '✓ 可起振') : y.g >= 0 ? '✗ 不起振：pair 在此頻率已不提供負電阻' : '✗ 不起振：負電阻不足以抵銷 tank 損耗', margin, fosc, ctank: C, cdev, gneg: -y.g, gtank: g, rp, amp, limited: a > S.vmax, pn: start ? pn : NaN, power: it * S.vcc };
+  return { ok: true, status: start ? (margin < 2 ? '△ 可起振，但餘裕低於常用的 2 倍' : '✓ 可起振') : y.g >= 0 ? '✗ 不起振：pair 在此頻率已不提供 negative resistance' : '✗ 不起振：negative resistance 不足以抵銷 tank 損耗', margin, fosc, ctank: C, cdev, gneg: -y.g, gtank: g, rp, amp, limited: a > S.vmax, pn: start ? pn : NaN, power: it * S.vcc };
 }

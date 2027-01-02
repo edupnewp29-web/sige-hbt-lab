@@ -28,9 +28,9 @@ export function updateNotice(snapshot: () => string, res: ReturnType<typeof resu
     show('正在載入新版…', ''); const r = await up.apply(snapshot(), force);
     if (r === 'publishing') show('新版還在發布，請稍後再試。', '通常需要幾分鐘，目前可以繼續使用。', close());
     else if (r === 'offline') show('無法連線，請確認網路後再試。', '', btn('再試一次', () => void run(), 'on'), close());
-    else if (r === 'nosave') show('這個瀏覽器無法暫存目前的參數。', '更新後未儲存的參數與偏壓會回到預設。', btn('仍要更新', () => void run(true), 'on'), btn('先不更新', hide));
+    else if (r === 'nosave') show('這個瀏覽器無法暫存目前的參數。', '更新後未儲存的參數與 bias 會回到預設。', btn('仍要更新', () => void run(true), 'on'), btn('先不更新', hide));
   };
-  const ask = (i: Info) => show(`有新版 v${i.v}（${i.date}）`, '更新後會保留目前的元件參數、偏壓與圖表設定。', btn('立即更新', () => void run(), 'on'), btn('稍後', () => { up.later(); hide(); }));
+  const ask = (i: Info) => show(`有新版 v${i.v}（${i.date}）`, '更新後會保留目前的元件參數、bias 與圖表設定。', btn('立即更新', () => void run(), 'on'), btn('稍後', () => { up.later(); hide(); }));
   const up = new Updater(env, (i, popup) => { badge.textContent = `有新版 v${i.v}`; badge.hidden = false; badge.onclick = () => ask(i); if (popup && box.hidden) ask(i); });
   if (res) { if (res.ok) { show(`已更新為 v${VERSION}`, '', close()); const n = box.firstChild; setTimeout(() => { if (box.firstChild === n) hide(); }, 6000); } else show('新版還在發布，請稍後再試。', `目前仍是 v${VERSION}，可以繼續使用。`, close()); }
   if (location.protocol.startsWith('http')) {

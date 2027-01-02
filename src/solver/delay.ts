@@ -17,10 +17,10 @@ export function delayOf(r: PointResult): Delay | null {
 export function advice(d: Delay): string {
   if (d.load > 0.8) return `流過 collector 的 electron 濃度（I_C 換算）已達 N_C 的 ${(d.load * 100).toFixed(0)}%，接近或超過 Kirk effect。先降低 I_C 或提高 collector doping。`;
   switch (d.top.key) {
-    case 'EB': return '這是 E-B 電容的充電時間，不是 electron 飛行的時間。提高 I_C 就會縮短。';
+    case 'EB': return '這是 E-B capacitance 的充電時間，不是 electron 飛行的時間。提高 I_C 就會縮短。';
     case 'B': return '先改 base：縮短 base width，或加大 Ge 漸變。';
     case 'BC': return '先改 collector：縮薄 collector 或提高 collector doping；代價是 breakdown 較低。';
     case 'E': return 'Emitter 內儲存了 hole。提高 β 可以減少，例如增加 E 側的 Ge。';
-    case 'C': return 'Collector 內堆積了電荷。先檢查是否進入 saturation。';
+    case 'C': return 'Collector 內堆積了 charge。先檢查是否進入 saturation。';
   }
 }

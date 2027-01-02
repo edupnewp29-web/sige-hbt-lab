@@ -4,7 +4,7 @@ export interface Design { id: string; name: string; p: DeviceParams }
 export const MAX_DESIGNS = 20, MAX_NAME = 24;
 type NumKey = { [K in keyof DeviceParams]: DeviceParams[K] extends number ? K : never }[keyof DeviceParams];
 type BoolKey = { [K in keyof DeviceParams]: DeviceParams[K] extends boolean ? K : never }[keyof DeviceParams];
-/** 與介面滑桿相同的範圍；We、Wsub 沒有滑桿，只擋掉不合理的值 */
+/** 與介面滑桿相同的範圍 */
 const RANGE: Record<NumKey, [number, number]> = {
   Ne: [1e18, 2e20], We: [10, 500], NbE: [1e16, 1e20], NbC: [1e16, 1e20], Wb: [5, 300], Nc: [1e15, 5e18], Wc: [10, 1000], Nsub: [1e18, 5e19], Wsub: [10, 500],
   geE: [0, GE_MAX], geC: [0, GE_MAX], geRamp: [1, 30], geOffE: [-20, 40], geOffC: [-40, 80], tau: [1e-10, 1e-5], dEg: [0.5, 1], evRatio: [0.5, 1], rth: [100, 20000],

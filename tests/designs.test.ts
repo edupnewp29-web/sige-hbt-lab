@@ -29,7 +29,7 @@ test('厚度不同時以 E-B junction 對齊，只平移不改數值；範圍涵
   const na = posSpec('dop', ctx(C, 'c')).series.find((q) => q.name === 'Na（c）')!, first = Array.from(na.y).findIndex((v) => v > 0); expect(Math.abs(na.x[first] - PRESETS.A.We)).toBeLessThan(2);
   expect(xRange(PRESETS.IHP, 'base', PRESETS.IFX)[1]).toBeGreaterThan(PRESETS.IHP.We + PRESETS.IFX.Wb); expect(xRange(PRESETS.A, 'all', PRESETS.C)).toEqual([dx, 1500]); expect(xRange(PRESETS.A, 'base', noGe(PRESETS.A))).toEqual(xRange(PRESETS.A, 'base'));
 });
-test('doping 不同時對照線要畫；相同結構才顯示「不重複畫」', () => {
+test('Doping 不同時對照線要畫；相同結構才顯示「不重複畫」', () => {
   const d = posSpec('dop', ctx(C, 'Preset C')); expect(d.series.filter((q) => q.ref).map((q) => q.name)).toEqual(['Nd（Preset C）', 'Na（Preset C）']); expect(d.note).not.toContain('不重複畫');
   const s = posSpec('dop', ctx(S, 'Si BJT')); expect(s.series.some((q) => q.ref)).toBe(false); expect(s.note).toContain('不重複畫'); expect(s.marks).toBeUndefined(); expect(s.note).not.toContain('對齊');
 });

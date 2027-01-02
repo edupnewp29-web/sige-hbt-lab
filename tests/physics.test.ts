@@ -20,7 +20,7 @@ describe('元件物理趨勢（由求解自然出現）', () => {
   });
 });
 describe('未收斂與極端值', () => {
-  it('滑桿極端偏壓皆收斂（三個 preset）', () => {
+  it('滑桿極端 bias 皆收斂（三個 preset）', () => {
     for (const p of [PRESET_A, PRESET_B, PRESET_C]) for (const b of [{ vbe: 0, vce: 0 }, { vbe: 1, vce: 0 }, { vbe: 0, vce: 3 }, { vbe: 1, vce: 3 }]) expect(solvePoint(p, b).ok).toBe(true);
   });
   it('無法收斂時必須回報 converged = false', () => {

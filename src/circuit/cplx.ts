@@ -16,7 +16,7 @@ export function minv(A: M): M {
   const n = A.length, a = A.map((r, i) => [...r.map((v) => ({ ...v })), ...r.map((_, j) => c(i === j ? 1 : 0))]);
   for (let k = 0; k < n; k++) {
     let p = k; for (let i = k + 1; i < n; i++) if (abs2(a[i][k]) > abs2(a[p][k])) p = i;
-    if (abs2(a[p][k]) === 0) throw new Error('矩陣奇異：電路有浮接節點');
+    if (abs2(a[p][k]) === 0) throw new Error('矩陣奇異：電路有浮接 node');
     [a[k], a[p]] = [a[p], a[k]]; const d = inv(a[k][k]); for (let j = k; j < 2 * n; j++) a[k][j] = mul(a[k][j], d);
     for (let i = 0; i < n; i++) { if (i === k) continue; const f = a[i][k]; if (!f.re && !f.im) continue; for (let j = k; j < 2 * n; j++) a[i][j] = sub(a[i][j], mul(f, a[k][j])); }
   }

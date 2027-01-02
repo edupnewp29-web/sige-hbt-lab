@@ -12,13 +12,13 @@ const BAD = (bias: Bias, status: string): Intrinsic => ({ ok: false, status, bia
 /** 對 V_BE 與 V_CE 各做一次小擾動，取 ΔI_C、ΔI_B 與 base 端 hole 電荷 ΔQ */
 export function intrinsic(d: Device, s: State, dV = 1e-3): Intrinsic {
   if (!s.converged) return BAD(s.bias, '未收斂');
-  const a = d.solve({ vbe: s.bias.vbe + dV, vce: s.bias.vce }, s), b = d.solve({ vbe: s.bias.vbe, vce: s.bias.vce + 10 * dV }, s); if (!a.converged || !b.converged) return BAD(s.bias, '小訊號擾動未收斂');
+  const a = d.solve({ vbe: s.bias.vbe + dV, vce: s.bias.vce }, s), b = d.solve({ vbe: s.bias.vbe, vce: s.bias.vce + 10 * dV }, s); if (!a.converged || !b.converged) return BAD(s.bias, 'Small-signal 擾動未收斂');
   const c0 = d.currents(s), Q = (x: State, y: State) => { const p = d.carriers(x).p, r = d.carriers(y).p; let t = 0; for (let i = 0; i < d.N; i++) t += (p[i] - r[i]) * d.vol[i]; return q * AREA * t; };
   const g = (x: State, v: number) => { const c = d.currents(x); return { ic: (c.ic - c0.ic) / v, ib: (c.ib - c0.ib) / v, q: Q(x, s) / v }; }, A = g(a, dV), B = g(b, 10 * dV), ss = smallSignal(d, s);
   const cmu = -B.q, cpi = A.q - cmu, r = ss.regional, sum = r.tauE + r.tauEB + r.tauB + r.tauBC + r.tauC;
   // E-B 區間的電荷視為 C_je，其餘為 τ_F；比例取自既有的 regional analysis
   const cje = (cpi * r.tauEB) / sum, ok = ss.ok && A.ic > 0 && A.ib > 0 && B.ic > 0 && cmu > 0 && cpi > 0;
-  return { ok, status: ok ? '已收斂' : '小訊號參數不合理（可能在 saturation 或 punch-through）', bias: s.bias, ic: c0.ic, ib: c0.ib, beta: c0.ic / c0.ib, betaAc: A.ic / A.ib, gm: A.ic, gpi: A.ib, go: B.ic, va: c0.ic / B.ic, cpi, cmu, cje, tauF: (cpi - cje) / A.ic,
+  return { ok, status: ok ? '已收斂' : 'Small-signal 參數不合理（可能在 saturation 或 punch-through）', bias: s.bias, ic: c0.ic, ib: c0.ib, beta: c0.ic / c0.ib, betaAc: A.ic / A.ib, gm: A.ic, gpi: A.ib, go: B.ic, va: c0.ic / B.ic, cpi, cmu, cje, tauF: (cpi - cje) / A.ic,
     rbs: baseSheet(d, s), gmIdeal: c0.ic / d.Vt, fTvcb: ss.fT, tau: { E: r.tauE, EB: r.tauEB, B: r.tauB, BC: r.tauBC, C: r.tauC } };
 }
 /** 解到指定 I_C（每 µm²）的 V_BE；達不到時回傳 ok = false。電路分頁固定 300 K，不含自發熱 */

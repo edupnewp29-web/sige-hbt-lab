@@ -28,5 +28,5 @@ test('對照元件用同一種畫法並平移；Ge 終點與圖說符合參數',
   }
   expect(posSpec('dop', { dev: pts.B, ref: null, refName: '', zoom: 'base' }).note).not.toContain('延伸進');
 });
-test('CSV 註明 junction 節點為平均值並列出設定值', () => { const t = toCsv(pts.IHP, null, null, 'IHP'); expect(t).toContain('control-volume average'); expect(t).toContain('x = 100, 109, 125 nm'); expect(t).toContain('20000000000000000000 | -64000000000000000000 to'); });
+test('CSV 註明 junction node 為平均值並列出設定值', () => { const t = toCsv(pts.IHP, null, null, 'IHP'); expect(t).toContain('control-volume average'); expect(t).toContain('x = 100, 109, 125 nm'); expect(t).toContain('20000000000000000000 | -64000000000000000000 to'); });
 test.each(KEYS)('%s：求解結果與 v1.13.0 相同', (k) => { const m = pts[k].metrics; [m.ic, m.ib, m.fT, m.va].forEach((v, i) => expect(Math.abs(v / GOLD[k][i] - 1)).toBeLessThan(1e-6)); });

@@ -50,7 +50,14 @@
 - 疊圖：`catalog`／`compose`（`src/charts/defs.ts`）把其他圖的系列併入目前的 `Spec`；單位由 `yLabel` 括號內文字與 log/linear 判斷。位置圖彼此可疊，電性圖除 output 外彼此可疊（`ElCtx.axis` 換成目前圖的橫軸）。
 - 選擇存在 localStorage（`hbtlab.picks`），「重設」清除。疊加項目用獨立的五色（`--x1`～`--x5`）。
 
-## v1.17.0（2027-01-01，只在本機，未推送）
+## v1.18.0（2027-01-02，只在本機，未推送）
+- 元件結構移到獨立畫面 `src/ui/design.ts`（四個區域，各分 Geometry 與 Content），由 Doping 卡片的「設定」開啟；共用滑桿在 `src/ui/controls.ts`，剖面圖為 `bodySpec`。
+- 新增 We、Wsub 滑桿（10–500 nm）；六個 preset 在上下限的 Gummel 掃描全部收斂。
+- 左側面板只留 Bias condition 與 Parameter；探索頁以外的頁面另有「Device body 設定」按鈕，開啟同一個畫面。
+- 頁尾留白改為底部分頁列高度加 safe area。
+- 介面與內容的專有名詞一律用英文（self-heating、thermal resistance、bandgap 等），測試只同步更新比對的文字。
+
+## v1.17.0（2027-01-01，已上線）
 - 新版提示：`src/update/check.ts`（版本比較、檢查、更新流程）、`src/update/keep.ts`（還原時的欄位檢查）、`src/ui/update.ts`（提示畫面）。
 - `npm run build` 由 `version.ts` 產生 `dist/version.json`，並在 `index.html` 標上 `app-version`；發布時兩者都要上傳。
 - 按「立即更新」時先確認線上頁面已是新版、資源也取得到，才換網址載入；每次按下最多載入一次。

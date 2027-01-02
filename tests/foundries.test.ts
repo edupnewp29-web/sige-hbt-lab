@@ -11,11 +11,11 @@ test('原有 preset 的數值沒有改變', () => {
   expect(pick(BASELINES.B)).toEqual([5e19, 100, 5e18, 5e18, 40, 1e17, 300, 1e19, 100, 0, 0, 5, 0, 0]);
   expect(pick(BASELINES.C)).toEqual([1e19, 300, 1e17, 1e17, 300, 1e16, 1000, 1e19, 100, 0, 0, 5, 0, 0]);
 });
-test.each(NEW)('%s：預設偏壓與 output curve 全部收斂', (_k, p) => {
+test.each(NEW)('%s：預設 bias 與 output curve 全部收斂', (_k, p) => {
   expect(solvePoint(p, DEFAULT_BIAS).ok).toBe(true);
   for (const m of ['vbe', 'ib'] as const) for (const c of outputSweep(p, DEFAULT_BIAS, m)) for (const q of c.pts) expect(q.ok, `${m} ${c.label} V_CE ${q.vce}`).toBe(true);
 });
-test.each(NEW)('%s：網格加倍 I_C、I_B 變化 < 1%%（低、高電流）', (_k, p) => {
+test.each(NEW)('%s：mesh 加倍 I_C、I_B 變化 < 1%%（低、高電流）', (_k, p) => {
   for (const b of [{ vbe: 0.7, vce: 1.25 }, { vbe: 0.85, vce: 1.25 }]) { const [x, y] = [1, 2].map((k) => { const d = new Device(p, k), s = d.solve(b); expect(s.converged).toBe(true); return d.currents(s); }); expect(Math.abs(x.ic / y.ic - 1)).toBeLessThan(0.01); expect(Math.abs(x.ib / y.ib - 1)).toBeLessThan(0.01); }
 });
 test('出處表的採用值與 preset 一致，且每列都有性質與來源', () => {

@@ -25,7 +25,7 @@ export interface Series { name: string; /** 固定代號；沒有時用 name */ 
 export interface Spec {
   title: string; xLabel: string; yLabel: string; xlog?: boolean; ylog?: boolean;
   x?: [number, number]; y?: [number, number]; /** 右軸；沒有 range 時依資料縮放 */ y2?: { label: string; range?: [number, number]; color: string; log?: boolean; minDecades?: number }; series: Series[];
-  regions?: { x0: number; x1: number; label: string; tint?: string }[];
+  regions?: { x0: number; x1: number; label: string; tint?: string; /** 以外框標示 */ sel?: boolean }[];
   marks?: { x: number; y?: number; label: string }[]; note?: string; height?: number;
   fx?: (v: number) => string; fy?: (v: number) => string; positional?: boolean; minDecades?: number;
 }
@@ -133,8 +133,8 @@ export class Plot {
     mk('rect', { x: g.l, y: g.t, width: pw, height: ph }, mk('clipPath', { id }, svg));
     for (const r of s.regions ?? []) {
       const a = Math.max(g.l, this.sx(Math.max(r.x0, x0))), b = Math.min(g.l + pw, this.sx(Math.min(r.x1, x1))); if (!(b > a)) continue;
-      mk('rect', { x: a, y: g.t, width: b - a, height: ph, class: r.tint ?? 'region' }, svg);
-      if (b - a > 24 && r.label) mk('text', { x: (a + b) / 2, y: g.t - 7, class: 'reg-t', 'text-anchor': 'middle' }, svg, b - a > r.label.length * 7 ? r.label : r.label[0]);
+      mk('rect', { x: a, y: g.t, width: b - a, height: ph, class: `${r.tint ?? 'region'}${r.sel ? ' r-sel' : ''}` }, svg);
+      if (b - a > 24 && r.label) mk('text', { x: (a + b) / 2, y: g.t - 7, class: `reg-t${r.sel ? ' sel' : ''}`, 'text-anchor': 'middle' }, svg, b - a > r.label.length * 7 ? r.label : r.label[0]);
     }
     const logT = (a: number, b: number, max: number) => { const r: number[] = [], e0 = Math.ceil(Math.log10(a) - 1e-9), e1 = Math.floor(Math.log10(b) + 1e-9), st = Math.max(1, Math.ceil((e1 - e0) / max)); for (let e = e0; e <= e1; e += st) r.push(10 ** e); return r; };
     const lab = (v: number, log?: boolean) => { if (log) return `10${sup(Math.round(Math.log10(v)))}`; return Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < 1e-3) ? v.toExponential(1).replace('e+', 'e') : String(+v.toPrecision(4)); };

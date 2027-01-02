@@ -21,15 +21,15 @@ it('N_C：低電流不影響 I_B；高電流影響 I_C', () => {
   near(c.ic, 2.43e-3); near(c.beta, 71); near(d.ic, 8.28e-3); near(d.beta, 291); near(c.ib, 34.2e-6); near(d.ib, 28.4e-6); near(c.ibp[1], 0.77e-6); expect(c.ibp[0] / c.ib).toBeGreaterThan(0.96);
   const e = m({ vsat: true, geOffC: 40 }, H); near(c.tauB, 10.1e-12); near(e.tauB, 4.8e-12); expect(e.ic).toBeGreaterThan(c.ic);
 });
-it('高注入：R_B 下降、β 下降；I_B 不因 modulation 上升', () => { const a = m({}), b = m({}, { vbe: 0.95, vce: 1.95 }); near(a.rbs, 5357); near(b.rbs, 1334); near(b.beta, 51); });
+it('High injection：R_B 下降、β 下降；I_B 不因 modulation 上升', () => { const a = m({}), b = m({}, { vbe: 0.95, vce: 1.95 }); near(a.rbs, 5357); near(b.rbs, 1334); near(b.beta, 51); });
 it('Output curve 轉折', () => {
   for (const [n, t] of [[1e16, 0.63], [1e17, 0.91], [1e18, 0.96]]) { const c = [...outputSweep({ ...A, Nc: n, vsat: true }, { vbe: 0.8, vce: 1 }, 'vbe')][2].pts, g = (v: number) => c.find((p) => Math.abs(p.vce - v) < 1e-6)!.ic; near(g(0.15) / g(0.6), t, 0.03); }
 });
-it('f_T peak 的電容與 C_te 隨 V_BE 上升', () => {
+it('f_T peak 的 capacitance 與 C_te 隨 V_BE 上升', () => {
   const r = [...gummelSweep(A, 1, 0.8, 0.9, 0.01)].reduce((a, b) => (b.fT > a.fT ? b : a)); near(r.fT, 163e9); near(r.cdiff, 64e-15); near(r.cdep, 37e-15); near(r.gm, 0.103);
   const c = [...gummelSweep(A, 1, 0.3, 0.8, 0.1)].map((v) => v.cdep * 1e15); near(c[0], 7.8); near(c[2], 9.5); near(c[4], 13.1); near(c[5], 18.7); for (let i = 1; i < c.length; i++) expect(c[i]).toBeGreaterThan(c[i - 1]);
 });
-it('N_C 越高，C-B 峰值電場越高', () => {
+it('N_C 越高，C-B 峰值 electric field 越高', () => {
   for (const [n, t] of [[1e16, 127], [1e17, 286], [1e18, 842]]) { const q = solvePoint({ ...A, Nc: n }, { vbe: 0.65, vce: 2.65 }).profile; let k = 0; q.Ees.forEach((v, i) => { if (q.xm[i] > 125) k = Math.max(k, Math.abs(v)); }); near(k, t); }
 });
-it('ΔEv 比例只改變電場的分配，不改變 I_C', () => near(m({ evRatio: 0.5 }).ic, m({}).ic, 0.02));
+it('ΔEv 比例只改變 electric field 的分配，不改變 I_C', () => near(m({ evRatio: 0.5 }).ic, m({}).ic, 0.02));

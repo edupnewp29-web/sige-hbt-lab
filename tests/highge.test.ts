@@ -3,7 +3,7 @@ import { GE_MAX, PRESET_A } from '../src/physics/params';
 import { Device } from '../src/solver/device';
 import { gummelSweep, solvePoint } from '../src/solver/jobs';
 const shapes = [['box', GE_MAX, GE_MAX], ['triangular', 0, GE_MAX], ['retrograde', GE_MAX, 0]] as const;
-test.each(shapes)('Ge 上限 40%%：%s 平衡、守恆與整條 Gummel 都收斂', (geShape, geE, geC) => {
+test.each(shapes)('Ge 上限 40%%：%s equilibrium、守恆與整條 Gummel 都收斂', (geShape, geE, geC) => {
   const p = { ...PRESET_A, geShape, geE, geC }, d = new Device(p), eq = d.equilibrium();
   expect(eq.converged).toBe(true); expect(Math.abs(d.currents(eq).ic)).toBeLessThan(1e-18);
   const s = d.solve({ vbe: 0.65, vce: 1.65 }), c = d.currents(s); expect(s.converged).toBe(true); expect(Math.abs(c.kcl / c.ib)).toBeLessThan(1e-6);
